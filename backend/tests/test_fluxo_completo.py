@@ -195,19 +195,18 @@ async def test_geocoding_identifica_endereco_nao_localizado_e_permite_correcao(
 
     # Batch: uma linha inválida não derruba as válidas — cada posição mantém
     # sua própria resposta, como o createMany do frontend espera.
+    enderecos = [
+        "Rua Fictícia 2, 102 - São Paulo",
+        ENDERECO_NAO_LOCALIZADO,
+        "Rua Fictícia 3, 103 - São Paulo",
+    ]
     batch = await client.post(
         f"{API}/geocoding/batch",
-        json={
-            "enderecos": [
-                "Rua Fictícia 2, 102 - São Paulo",
-                ENDERECO_NAO_LOCALIZADO,
-                "Rua Fictícia 3, 103 - São Paulo",
-            ]
-        },
+        json={"enderecos": enderecos},
     )
     assert batch.status_code == HTTP_OK
     respostas = batch.json()
-    assert len(respostas) == 3
+    assert len(respostas) == len(enderecos)
     assert len(respostas[0]["results"]) == 1
     assert respostas[1]["results"] == []
     assert len(respostas[2]["results"]) == 1

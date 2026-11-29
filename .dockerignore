@@ -1,0 +1,33 @@
+# Contexto de build do backend/Dockerfile (Render usa a raiz do repo).
+.git
+.gitignore
+*.md
+docs/
+scripts/
+apps/
+index.html
+app.html
+docker-compose.yml
+render.yaml
+.github/
+.devin/
+
+# Artefatos Python
+**/__pycache__/
+**/*.pyc
+**/*.egg-info/
+**/.pytest_cache/
+**/.ruff_cache/
+**/.mypy_cache/
+**/.venv/
+**/*.db
+**/build/
+**/dist/
+
+# Frontend (não entra na imagem da API)
+**/node_modules/
+
+# Segredos nunca vão para a imagem
+.env
+.env.*
+!.env.example
