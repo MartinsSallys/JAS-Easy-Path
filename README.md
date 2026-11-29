@@ -95,7 +95,11 @@ Crie o projeto e copie a connection string. A API usa o driver `asyncpg`:
 DATABASE_URL=postgresql+asyncpg://USER:SENHA@HOST/DB?ssl=require
 ```
 
-`postgres://` e `postgresql://` também são aceitos (a API converte para `+asyncpg`), mas prefira o formato completo já com `?ssl=require`.
+`postgres://` e `postgresql://` também são aceitos — a API converte para `+asyncpg` e traduz `sslmode=require` → `ssl=require`, removendo `channel_binding` (que o asyncpg não aceita).
+
+- **App (API):** use a URL **pooled** (host com `-pooler`) — é a `DATABASE_URL` do `neon deploy`.
+- **Migrações manuais:** prefira a URL **direct** (`DATABASE_URL_UNPOOLED`). No container, o `alembic upgrade head` do boot usa a pooled e funciona normalmente.
+- O `neon.ts` na raiz declara o serviço Postgres para o fluxo `neon init`/`neon deploy` (CLI do Neon); o link do projeto fica em `.neon` (ignorado pelo git).
 
 ### 2. Render (API)
 

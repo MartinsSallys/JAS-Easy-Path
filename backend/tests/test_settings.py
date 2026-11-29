@@ -12,7 +12,7 @@ from app.db import session as session_module
 
 
 def test_database_url_default_uses_asyncpg() -> None:
-    assert Settings().database_url.startswith("postgresql+asyncpg://")
+    assert Settings(_env_file=None).database_url.startswith("postgresql+asyncpg://")
 
 
 @pytest.mark.parametrize("scheme", ["postgres://", "postgresql://"])
@@ -22,7 +22,7 @@ def test_database_url_converte_schemes_comuns(
     """Provedores como Neon entregam postgres:// — vira asyncpg."""
     monkeypatch.setenv("DATABASE_URL", f"{scheme}u:p@host/db?ssl=require")
     assert (
-        Settings().database_url
+        Settings(_env_file=None).database_url
         == "postgresql+asyncpg://u:p@host/db?ssl=require"
     )
 
@@ -31,13 +31,25 @@ def test_database_url_preserva_driver_explicito(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("DATABASE_URL", "sqlite+aiosqlite:///./dev.db")
-    assert Settings().database_url == "sqlite+aiosqlite:///./dev.db"
+    assert Settings(_env_file=None).database_url == "sqlite+aiosqlite:///./dev.db"
+
+
+def test_database_url_traduz_params_libpq(monkeypatch: pytest.MonkeyPatch) -> None:
+    """O Neon usa sslmode/channel_binding; o asyncpg quer ssl=."""
+    monkeypatch.setenv(
+        "DATABASE_URL",
+        "postgresql://u:p@host/db?channel_binding=require&sslmode=require",
+    )
+    assert (
+        Settings(_env_file=None).database_url
+        == "postgresql+asyncpg://u:p@host/db?ssl=require"
+    )
 
 
 def test_cors_origins_aceita_url_unica(monkeypatch: pytest.MonkeyPatch) -> None:
     """Caso comum no dashboard do Render: colar a URL do frontend."""
     monkeypatch.setenv("CORS_ORIGINS", "https://jas-easy-path.pages.dev")
-    assert Settings().cors_origins == ["https://jas-easy-path.pages.dev"]
+    assert Settings(_env_file=None).cors_origins == ["https://jas-easy-path.pages.dev"]
 
 
 def test_cors_origins_aceita_lista_com_virgula(
@@ -47,7 +59,7 @@ def test_cors_origins_aceita_lista_com_virgula(
         "CORS_ORIGINS",
         "https://jas-easy-path.pages.dev, https://preview.pages.dev",
     )
-    assert Settings().cors_origins == [
+    assert Settings(_env_file=None).cors_origins == [
         "https://jas-easy-path.pages.dev",
         "https://preview.pages.dev",
     ]
@@ -55,15 +67,15 @@ def test_cors_origins_aceita_lista_com_virgula(
 
 def test_cors_origins_aceita_json(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("CORS_ORIGINS", '["https://a.pages.dev","https://b.dev"]')
-    assert Settings().cors_origins == ["https://a.pages.dev", "https://b.dev"]
+    assert Settings(_env_file=None).cors_origins == ["https://a.pages.dev", "https://b.dev"]
 
 
 def test_auto_create_tables_padrao_e_desligavel(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    assert Settings().auto_create_tables is True
+    assert Settings(_env_file=None).auto_create_tables is True
     monkeypatch.setenv("AUTO_CREATE_TABLES", "false")
-    assert Settings().auto_create_tables is False
+    assert Settings(_env_file=None).auto_create_tables is False
 
 
 async def _table_names(database_url: str) -> list[str]:
