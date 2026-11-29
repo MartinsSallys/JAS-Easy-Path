@@ -16,6 +16,23 @@ from app.schemas import (
 
 router = APIRouter(prefix="/entregas", tags=["Entregas"])
 
+_CAMPOS_CADASTRAIS = frozenset(
+    {
+        "pedido_id",
+        "endereco",
+        "latitude",
+        "longitude",
+        "demanda",
+        "janela_inicio",
+        "janela_fim",
+    }
+)
+"""Campos que alimentam o plano da rota (issue #30). Alterá-los com a entrega
+vinculada deixaria paradas e horários calculados divergentes do cadastro, então
+a API os rejeita enquanto `rota_id` estiver preenchido. `status` e
+`observacoes` permanecem editáveis: são o fluxo operacional que conclui a
+entrega ou registra a falha."""
+
 
 @router.post("", response_model=EntregaResponse, status_code=status.HTTP_201_CREATED)
 async def create_entrega(
@@ -82,6 +99,26 @@ async def update_entrega(
         raise HTTPException(status_code=404, detail="Entrega não encontrada")
 
     update_data = entrega_update.model_dump(exclude_unset=True)
+
+    # A validação usa o estado persistido (não o GET prévio do frontend) e só
+    # rejeita quando o valor realmente muda: reenviar o valor atual não é
+    # alteração e não pode travar a atualização de status operacional.
+    if entrega.rota_id is not None:
+        campos_alterados = sorted(
+            campo
+            for campo, valor in update_data.items()
+            if campo in _CAMPOS_CADASTRAIS and valor != getattr(entrega, campo)
+        )
+        if campos_alterados:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    "Entrega vinculada a uma rota não aceita alteração cadastral "
+                    f"({', '.join(campos_alterados)}): cancele a entrega ou "
+                    "remova-a da rota antes de editar"
+                ),
+            )
+
     novo_status = update_data.get("status")
     if novo_status is not None and novo_status != entrega.status:
         # Registra a última transição para preservar o histórico (issue #32).
