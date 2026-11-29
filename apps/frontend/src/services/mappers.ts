@@ -264,7 +264,7 @@ const BACKEND_TO_FRONT_STATUS: Record<BackendEntregaStatus, DeliveryStatus> = {
   EM_ROTA: "in_progress",
   ENTREGUE: "completed",
   FALHA: "issue",
-  CANCELADA: "issue",
+  CANCELADA: "canceled",
 };
 
 const BACKEND_STATUS_LABEL: Record<BackendEntregaStatus, string> = {
@@ -279,6 +279,9 @@ const BACKEND_STATUS_LABEL: Record<BackendEntregaStatus, string> = {
 export function toDeliveryFromBackend(dto: BackendEntregaResponseDTO): Delivery {
   const parsed = parseBackendObservacoes(dto.observacoes, `Pedido ${dto.pedido_id}`);
   const status = BACKEND_TO_FRONT_STATUS[dto.status];
+  const previousStatus = dto.status_anterior
+    ? BACKEND_TO_FRONT_STATUS[dto.status_anterior]
+    : null;
   const windowStart = dto.janela_inicio ? wallClockHHmm(dto.janela_inicio) : DEFAULT_WINDOW_START;
   const windowEnd = dto.janela_fim ? wallClockHHmm(dto.janela_fim) : DEFAULT_WINDOW_END;
   // O backend grava janela vazia como o expediente, sem flag — tratamos a janela
@@ -312,8 +315,15 @@ export function toDeliveryFromBackend(dto: BackendEntregaResponseDTO): Delivery 
     routeId: dto.rota_id === null ? null : String(dto.rota_id),
     priority: parsed.priority,
     status,
+    previousStatus,
     notes: parsed.notes,
-    issueReason: status === "issue" ? (parsed.issueReason ?? "other") : null,
+    // Cancelada após FALHA mantém o motivo visível no histórico (issue #32).
+    issueReason:
+      status === "issue"
+        ? (parsed.issueReason ?? "other")
+        : status === "canceled"
+          ? parsed.issueReason
+          : null,
     completedAt: status === "completed" ? wallClockHHmm(dto.updated_at) : null,
     history,
   };

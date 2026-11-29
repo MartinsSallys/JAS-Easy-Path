@@ -1,4 +1,9 @@
-export type DeliveryStatus = "waiting_departure" | "in_progress" | "completed" | "issue";
+export type DeliveryStatus =
+  | "waiting_departure"
+  | "in_progress"
+  | "completed"
+  | "issue"
+  | "canceled";
 export type IssueReason =
   | "customer_absent"
   | "address_not_found"
@@ -35,6 +40,12 @@ export interface Delivery {
   routeId?: string | null;
   priority: Priority;
   status: DeliveryStatus;
+  /**
+   * Último status antes do atual (`status_anterior` do backend, issue #32).
+   * Relevante em entregas `canceled`: `issue` = cancelada após pendência
+   * registrada; `waiting_departure`/vazio = cancelada antes de sair.
+   */
+  previousStatus?: DeliveryStatus | null;
   notes: string;
   issueReason: IssueReason | null;
   completedAt: string | null;

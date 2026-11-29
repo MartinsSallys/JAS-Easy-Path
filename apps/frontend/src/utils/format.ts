@@ -5,6 +5,7 @@ export const statusLabel: Record<DeliveryStatus, string> = {
   in_progress: "Em andamento",
   completed: "Concluída",
   issue: "Pendência",
+  canceled: "Cancelada",
 };
 
 export const issueLabel: Record<IssueReason, string> = {

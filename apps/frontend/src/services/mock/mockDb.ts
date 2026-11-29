@@ -55,9 +55,11 @@ export function recalcRoute(db: MockDb): MockDb {
 function seed(): MockDb {
   const deliveries = seedDeliveries();
   // Divide inicialmente entre 2 veículos para demonstrar o seletor de múltiplos veículos
-  const splitIndex = Math.ceil(deliveries.length * 0.6);
-  const motoStops = deliveries.slice(0, splitIndex).map((d) => d.id);
-  const carroStops = deliveries.slice(splitIndex).map((d) => d.id);
+  // (canceladas ficam só no histórico — nunca entram como parada de rota)
+  const operacionais = deliveries.filter((d) => d.status !== "canceled");
+  const splitIndex = Math.ceil(operacionais.length * 0.6);
+  const motoStops = operacionais.slice(0, splitIndex).map((d) => d.id);
+  const carroStops = operacionais.slice(splitIndex).map((d) => d.id);
 
   return recalcRoute({
     deliveries,

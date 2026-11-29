@@ -8,6 +8,7 @@ const toneByStatus: Record<Delivery["status"], Tone> = {
   in_progress: "blue",
   completed: "green",
   issue: "orange",
+  canceled: "gray",
 };
 
 export function StatusBadge({ delivery, now }: { delivery: Delivery; now: string }) {

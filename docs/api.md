@@ -173,6 +173,8 @@ Edição permitida apenas enquanto a entrega está `waiting_departure`: depois q
 > **Mapeamento para o backend real:** `DELETE /api/v1/entregas/{id}` faz soft delete (`status = CANCELADA`). Se a entrega está vinculada a uma rota, a `Parada` correspondente é removida do plano na mesma chamada — `rota_id` é preservado como histórico e a entrega não volta ao solver na próxima reotimização.
 >
 > **Cancelamento de entrega com falha (issue #32):** uma entrega `FALHA` também pode ser cancelada — ela vira `CANCELADA` com `status_anterior = "FALHA"`, e o motivo da ocorrência permanece em `observacoes`. Assim `status_anterior` distingue "cancelada antes de sair" (`PENDENTE`/`ATRIBUIDA`) de "cancelada após ocorrência" (`FALHA`), e toda mudança de status via `PUT` também grava o status anterior.
+>
+> **Consulta do histórico de canceladas:** as entregas `CANCELADA` não voltam em `GET /deliveries` (listas operacionais e rotas do dia), mas continuam consultáveis pela API real via `GET /api/v1/entregas?status=CANCELADA`. O app expõe essa consulta na tela **Histórico** (`/historico`), que mostra o motivo da pendência e se o cancelamento veio antes da saída ou após uma ocorrência.
 
 **Resposta `204 No Content`:** Entrega removida com sucesso (corpo vazio).
 **Resposta `409 Conflict`:** A entrega está em andamento (`EM_ROTA`) ou concluída (`ENTREGUE`) — estados operacionais em curso fazem parte do histórico e não podem ser removidos.
