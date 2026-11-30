@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 
 sys.path.append(str(Path(__file__).resolve().parents[1]))
 
+import app.models  # noqa: F401  # registra as tabelas no metadata (autogenerate)
 from app.core.config import settings
 from app.db.session import Base
 

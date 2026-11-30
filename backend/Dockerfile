@@ -14,10 +14,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 COPY route_engine /app/route_engine
 COPY backend/pyproject.toml ./pyproject.toml
-RUN pip install --upgrade pip && pip install -e ".[dev]"
+RUN pip install --upgrade pip && pip install -e .
 
 COPY backend .
 
 EXPOSE 8000
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Aplica as migrações do Alembic e sobe a API na porta definida pela
+# plataforma ($PORT no Render; 8000 como fallback local).
+CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
