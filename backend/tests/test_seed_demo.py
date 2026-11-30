@@ -35,3 +35,34 @@ def test_operation_day_mesmo_dia() -> None:
 def test_operation_day_exige_datetime_aware() -> None:
     with pytest.raises(ValueError):
         seed_demo.operation_day(datetime(2026, 11, 29, 15, 0))
+
+def test_seed_demanda_unitaria() -> None:
+    assert all(e["demanda"] == 1 for e in seed_demo.DEMO_ENTREGAS)
+
+
+@pytest.mark.parametrize("ativa", [False, True])
+def test_seed_reutiliza_rota_sem_omitir_pedido_novo(ativa: bool) -> None:
+    class Api:
+        def __init__(self) -> None:
+            self.calls = []
+
+        def get(self, path: str) -> list[dict]:
+            if path.startswith("/rotas"):
+                return [{"id": 1, "nome": "demo", "status": "RASCUNHO"}]
+            return ([{"id": 9, "rota_id": 1, "status": "ATRIBUIDA"}]
+                    if ativa else [])
+
+        def request(self, method: str, path: str, body: dict) -> tuple[int, dict]:
+            self.calls.append((method, path, body))
+            return 200, {"id": 1, "status": "OTIMIZADA", "paradas": []}
+
+    api = Api()
+    entregas = [{"id": 2, "rota_id": None, "status": "PENDENTE"}]
+    if ativa:
+        with pytest.raises(RuntimeError, match="já tem entregas ativas"):
+            seed_demo.ensure_rota(api, {}, {}, entregas, datetime(2026, 11, 30).date())
+        assert api.calls == []
+    else:
+        rota = seed_demo.ensure_rota(api, {}, {}, entregas, datetime(2026, 11, 30).date())
+        assert rota["id"] == 1
+        assert api.calls[0][2]["entrega_ids"] == [2]

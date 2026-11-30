@@ -571,8 +571,9 @@ async def test_retomar_rota_vazia_preserva_pendente_sem_vinculo_se_otimizacao_fa
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("baixa_status", ["ENTREGUE", "FALHA"])
 async def test_excluir_rota_preserva_baixas_e_cancelamentos(
-    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch, baixa_status: str
 ) -> None:
     """Issue #39: excluir a rota não pode reverter ENTREGUE, FALHA ou
     CANCELADA para PENDENTE — isso recolocaria no planejamento pedidos
@@ -586,7 +587,7 @@ async def test_excluir_rota_preserva_baixas_e_cancelamentos(
     pendente_id = seed["entrega_ids"]["C"]
 
     baixa = await client.put(
-        f"{API}/entregas/{entregue_id}", json={"status": "ENTREGUE"}
+        f"{API}/entregas/{entregue_id}", json={"status": baixa_status}
     )
     assert baixa.status_code == HTTP_OK
     cancelar = await client.delete(f"{API}/entregas/{cancelada_id}")
@@ -600,7 +601,7 @@ async def test_excluir_rota_preserva_baixas_e_cancelamentos(
     assert excluir.status_code == status.HTTP_204_NO_CONTENT
 
     entregue = (await client.get(f"{API}/entregas/{entregue_id}")).json()
-    assert entregue["status"] == "ENTREGUE"
+    assert entregue["status"] == baixa_status
     assert entregue["rota_id"] is None
     assert entregue["parada_ordem"] is None
 

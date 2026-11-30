@@ -66,7 +66,7 @@ DEMO_ENTREGAS = [
         "endereco": "Avenida Frei Serafim, 2000 - Teresina, PI",
         "latitude": -5.0856952,
         "longitude": -42.8015647,
-        "demanda": 2,
+        "demanda": 1,
         "observacoes": "cliente fictício (seed)",
     },
     {
@@ -74,7 +74,7 @@ DEMO_ENTREGAS = [
         "endereco": "Avenida Maranhão, 1200 - Teresina, PI",
         "latitude": -5.1250084,
         "longitude": -42.813773,
-        "demanda": 3,
+        "demanda": 1,
         "observacoes": "cliente fictício (seed)",
     },
     {
@@ -197,6 +197,26 @@ def ensure_rota(
     ]
     if rotas_hoje:
         rota = rotas_hoje[0]
+        novas = [
+            e["id"] for e in entregas
+            if e["status"] == "PENDENTE" and e["rota_id"] is None
+        ]
+        if novas:
+            vinculadas = api.get(f"/entregas?rota_id={rota['id']}&limit=500")
+            # A API de listagem pode não filtrar rota_id: confira o vínculo.
+            ativas = [
+                e for e in vinculadas
+                if e["rota_id"] == rota["id"]
+                and e["status"] in {"PENDENTE", "ATRIBUIDA", "EM_ROTA"}
+            ]
+            if ativas:
+                raise RuntimeError(
+                    "a rota do dia já tem entregas ativas; os novos pedidos "
+                    "continuam pendentes sem vínculo. Conclua o planejamento "
+                    "existente antes de incorporar esses pedidos."
+                )
+            # O backend só persiste o vínculo se a otimização tiver sucesso.
+            return optimize_rota(api, rota, novas)
         print(
             f"rota do dia reutilizada: id={rota['id']} {rota['nome']} "
             f"({rota['status']})"
@@ -230,12 +250,17 @@ def ensure_rota(
     return rota
 
 
-def optimize_rota(api: ApiClient, rota: dict) -> dict:
+def optimize_rota(
+    api: ApiClient, rota: dict, entrega_ids: list[int] | None = None
+) -> dict:
+    payload = {
+        "minimize": "distance", "time_limit_seconds": 30,
+        "allow_unassigned": False,
+    }
+    if entrega_ids is not None:
+        payload["entrega_ids"] = entrega_ids
     status, otimizada = api.request(
-        "POST",
-        f"/rotas/{rota['id']}/otimizar",
-        {"minimize": "distance", "time_limit_seconds": 30,
-         "allow_unassigned": False},
+        "POST", f"/rotas/{rota['id']}/otimizar", payload,
     )
     if status >= 400:
         raise RuntimeError(
@@ -278,7 +303,7 @@ def main() -> int:
     veiculo = ensure_veiculo(api)
     entregas = ensure_entregas(api)
     rota = ensure_rota(api, deposito, veiculo, entregas, dia)
-    if args.optimize:
+    if args.optimize and rota["status"] != "OTIMIZADA":
         optimize_rota(api, rota)
 
     print("seed concluído")
