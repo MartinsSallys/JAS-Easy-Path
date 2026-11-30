@@ -42,6 +42,26 @@ async function geocodeAddress(address: string): Promise<{ latitude: number; long
   return { latitude: best.latitude, longitude: best.longitude };
 }
 
+function hasConfirmedCoords(
+  input: NewDelivery,
+): input is NewDelivery & { lat: number; lng: number } {
+  return (
+    typeof input.lat === "number" &&
+    typeof input.lng === "number" &&
+    Number.isFinite(input.lat) &&
+    Number.isFinite(input.lng)
+  );
+}
+
+async function resolveCoordinates(
+  input: NewDelivery,
+): Promise<{ latitude: number; longitude: number }> {
+  if (hasConfirmedCoords(input)) {
+    return { latitude: input.lat, longitude: input.lng };
+  }
+  return geocodeAddress(input.address);
+}
+
 // Edição do cadastro substitui o recurso inteiro: PUT (api.md seção 3.4).
 // No backend real o equivalente é PUT /api/v1/entregas/{id}.
 
@@ -52,8 +72,8 @@ export const httpDeliveriesService: DeliveriesService = {
     return dtos.filter((d) => d.status !== "CANCELADA").map(toDeliveryFromBackend);
   },
 
-async create(input) {
-    const coords = await geocodeAddress(input.address);
+  async create(input) {
+    const coords = await resolveCoordinates(input);
     const payload = toBackendEntregaCreateDTO(input, coords, 1);
     try {
       const created = await http<BackendEntregaResponseDTO>("/entregas", {
@@ -100,6 +120,7 @@ async create(input) {
     });
     return createdList.map(toDeliveryFromBackend);
   },
+
   async update(id, input) {
     const current = await http<BackendEntregaResponseDTO>(`/entregas/${id}`);
     const existing = toDeliveryFromBackend(current);
@@ -112,10 +133,11 @@ async create(input) {
       );
     }
 
-    // Re-geocodifica só quando o endereço mudou, para não salvar endereço novo
-    // com coordenadas antigas.
-    const coords =
-      input.address.trim() === current.endereco.trim()
+    // Usa as coordenadas confirmadas na sugestão quando disponíveis; caso contrário,
+    // re-geocodifica só se o endereço textual tiver mudado.
+    const coords = hasConfirmedCoords(input)
+      ? { latitude: input.lat, longitude: input.lng }
+      : input.address.trim() === current.endereco.trim()
         ? { latitude: current.latitude, longitude: current.longitude }
         : await geocodeAddress(input.address);
 
@@ -153,6 +175,7 @@ async create(input) {
     });
     return toDeliveryFromBackend(updated);
   },
+
   async remove(id) {
     await http<void>(`/entregas/${id}`, { method: "DELETE" });
   },
@@ -197,8 +220,7 @@ async create(input) {
     return toDeliveryFromBackend(updated);
   },
 
-  async resetDemo() {
-  },
+  async resetDemo() {},
 };
 
 export const deliveriesService: DeliveriesService = USE_MOCK
