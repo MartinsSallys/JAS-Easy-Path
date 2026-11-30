@@ -141,23 +141,31 @@ describe("mockDeliveriesService.remove — regra de exclusão por vínculo", () 
     store.clear();
   });
 
-  it("remove entrega sem vínculo de rota", async () => {
+  it("cancela entrega sem vínculo de rota mantendo o registro consultável", async () => {
     seedDb([{ ...baseDelivery }]);
 
     await mockDeliveriesService.remove("del-1");
 
     const db = JSON.parse(store.get(STORAGE_KEY)!) as MockDb;
-    expect(db.deliveries).toHaveLength(0);
+    expect(db.deliveries).toHaveLength(1);
+    expect(db.deliveries[0].status).toBe("canceled");
+    expect(db.deliveries[0].previousStatus).toBe("waiting_departure");
+    expect(db.deliveries[0].history.at(-1)?.text).toBe("Entrega cancelada");
+
+    // Sai da lista operacional, mas continua no histórico — como na API real.
+    expect(await mockDeliveriesService.list()).toHaveLength(0);
+    expect(await mockDeliveriesService.listCanceled()).toHaveLength(1);
   });
 
-  it("remove entrega vinculada e tira a parada da rota", async () => {
+  it("cancela entrega vinculada e tira a parada da rota", async () => {
     const db: MockDb = { deliveries: [{ ...baseDelivery }], route: linkedRoute };
     store.set(STORAGE_KEY, JSON.stringify(db));
 
     await mockDeliveriesService.remove("del-1");
 
     const persisted = JSON.parse(store.get(STORAGE_KEY)!) as MockDb;
-    expect(persisted.deliveries).toHaveLength(0);
+    expect(persisted.deliveries).toHaveLength(1);
+    expect(persisted.deliveries[0].status).toBe("canceled");
     expect(persisted.route.routes[0].stopIds).not.toContain("del-1");
   });
 
@@ -172,16 +180,19 @@ describe("mockDeliveriesService.remove — regra de exclusão por vínculo", () 
     expect(persisted.deliveries).toHaveLength(1);
   });
 
-  it("rejeita exclusão de entrega com pendência (FALHA)", async () => {
-    // Mesma regra do backend: ocorrência registrada é histórico operacional
+  it("permite cancelar entrega com pendência (issue #32)", async () => {
+    // Mesma regra do backend: FALHA pode ser cancelada — o registro vira
+    // "canceled" preservando o motivo e a transição para o histórico.
     seedDb([{ ...baseDelivery, status: "issue", issueReason: "customer_absent" }]);
 
-    await expect(mockDeliveriesService.remove("del-1")).rejects.toThrow(
-      "não pode ser excluída",
-    );
+    await mockDeliveriesService.remove("del-1");
 
     const persisted = JSON.parse(store.get(STORAGE_KEY)!) as MockDb;
     expect(persisted.deliveries).toHaveLength(1);
-    expect(persisted.deliveries[0].status).toBe("issue");
+    const canceled = persisted.deliveries[0];
+    expect(canceled.status).toBe("canceled");
+    expect(canceled.previousStatus).toBe("issue");
+    expect(canceled.issueReason).toBe("customer_absent");
+    expect(canceled.history.at(-1)?.text).toBe("Cancelada após pendência registrada");
   });
 });

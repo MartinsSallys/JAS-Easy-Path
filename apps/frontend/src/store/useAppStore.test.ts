@@ -60,6 +60,9 @@ const sampleRoute: RoutePlan = {
 describe("useAppStore — regressão do fluxo de dados e erros", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    // O reload também consulta o histórico de canceladas — evita o mock real
+    // (localStorage não é stubado neste arquivo).
+    vi.spyOn(deliveriesService, "listCanceled").mockResolvedValue([]);
     useAppStore.setState({
       deliveries: [],
       route: null,

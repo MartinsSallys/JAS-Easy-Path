@@ -13,6 +13,7 @@ const mockBackendEntrega: BackendEntregaResponseDTO = {
   janela_fim: "18:00:00",
   observacoes: '\n[JAS_META]:{"c":"Ana Paula","p":"71999990000"}',
   status: "PENDENTE",
+  status_anterior: null,
   created_at: "2026-11-23T08:00:00",
   updated_at: "2026-11-23T08:00:00",
   rota_id: null,
@@ -235,6 +236,27 @@ describe("httpDeliveriesService — contrato de escrita em /entregas/{id}", () =
     expect(updated.status).toBe("issue");
     expect(updated.issueReason).toBe("customer_absent");
     expect(updated.customerName).toBe("Ana Paula");
+  });
+
+  it("lista entregas canceladas via GET /entregas?status=CANCELADA", async () => {
+    const cancelada: BackendEntregaResponseDTO = {
+      ...mockBackendEntrega,
+      status: "CANCELADA",
+      status_anterior: "FALHA",
+      observacoes: '\n[JAS_META]:{"c":"Ana Paula","r":"customer_absent"}',
+    };
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(jsonResponse([cancelada]));
+
+    const canceled = await httpDeliveriesService.listCanceled();
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0][0])).toContain("/entregas?status=CANCELADA");
+    expect(canceled).toHaveLength(1);
+    expect(canceled[0].status).toBe("canceled");
+    expect(canceled[0].previousStatus).toBe("issue");
+    expect(canceled[0].issueReason).toBe("customer_absent");
   });
 
   it("atualiza status para ENTREGUE via PUT /entregas/{id}", async () => {

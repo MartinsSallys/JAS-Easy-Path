@@ -18,6 +18,8 @@ import { mockDeliveriesService } from "./mock/mockDeliveries";
 /** O "contrato" que o resto do app usa. Mock e API real cumprem o MESMO contrato. */
 export interface DeliveriesService {
   list(): Promise<Delivery[]>;
+  /** Entregas CANCELADA: ficam fora das listas operacionais, mas continuam consultáveis no histórico. */
+  listCanceled(): Promise<Delivery[]>;
   create(input: NewDelivery): Promise<Delivery>;
   createMany(inputs: NewDelivery[]): Promise<Delivery[]>;
   update(id: string, input: NewDelivery): Promise<Delivery>;
@@ -72,7 +74,12 @@ export const httpDeliveriesService: DeliveriesService = {
     return dtos.filter((d) => d.status !== "CANCELADA").map(toDeliveryFromBackend);
   },
 
-  async create(input) {
+  async listCanceled() {
+    const dtos = await http<BackendEntregaResponseDTO[]>("/entregas?status=CANCELADA&limit=500");
+    return dtos.map(toDeliveryFromBackend);
+  },
+
+async create(input) {
     const coords = await resolveCoordinates(input);
     const payload = toBackendEntregaCreateDTO(input, coords, 1);
     try {

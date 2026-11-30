@@ -5,6 +5,8 @@ import { routesService } from "@/services/routeService";
 
 interface AppState {
   deliveries: Delivery[];
+  /** Entregas canceladas — ficam fora de `deliveries`, mas consultáveis no histórico. */
+  canceledDeliveries: Delivery[];
   route: RoutePlan | null;
   initialized: boolean;
   loading: boolean;
@@ -30,8 +32,9 @@ const messageOf = (e: unknown) => (e instanceof Error ? e.message : "Erro inespe
 
 export const useAppStore = create<AppState>()((set) => {
   const reload = async (errorPrefix?: string) => {
-    const [deliveriesRes, routeRes] = await Promise.allSettled([
+    const [deliveriesRes, canceledRes, routeRes] = await Promise.allSettled([
       deliveriesService.list(),
+      deliveriesService.listCanceled(),
       routesService.get(),
     ]);
 
@@ -42,6 +45,12 @@ export const useAppStore = create<AppState>()((set) => {
       updates.deliveries = deliveriesRes.value;
     } else {
       errors.push(messageOf(deliveriesRes.reason));
+    }
+
+    if (canceledRes.status === "fulfilled") {
+      updates.canceledDeliveries = canceledRes.value;
+    } else {
+      errors.push(messageOf(canceledRes.reason));
     }
 
     if (routeRes.status === "fulfilled") {
@@ -73,6 +82,7 @@ export const useAppStore = create<AppState>()((set) => {
 
   return {
     deliveries: [],
+    canceledDeliveries: [],
     route: null,
     initialized: false,
     loading: false,

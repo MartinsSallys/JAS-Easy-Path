@@ -80,6 +80,7 @@ describe("mappers", () => {
       janela_fim: "10:00",
       observacoes: null,
       status: "ATRIBUIDA",
+      status_anterior: null,
       created_at: "2026-11-23T08:00:00",
       updated_at: "2026-11-23T08:00:00",
       rota_id: 7,
@@ -108,6 +109,7 @@ describe("mappers", () => {
       janela_fim: null,
       observacoes: null,
       status: "PENDENTE",
+      status_anterior: null,
       created_at: "2026-11-23T08:00:00",
       updated_at: "2026-11-23T08:00:00",
       rota_id: null,
@@ -121,6 +123,60 @@ describe("mappers", () => {
     const input = toDeliveryInput(delivery);
     expect(input.windowStart).toBe("");
     expect(input.windowEnd).toBe("");
+  });
+
+  it("mapeia CANCELADA após FALHA preservando status anterior e motivo (issue #32)", () => {
+    const dto: BackendEntregaResponseDTO = {
+      id: 3,
+      pedido_id: "#1003",
+      endereco: "Rua C, 30",
+      latitude: -13.37,
+      longitude: -39.07,
+      demanda: 1,
+      janela_inicio: null,
+      janela_fim: null,
+      observacoes:
+        'Interfone sem resposta\n[JAS_META]:{"c":"Marcos","r":"customer_absent"}',
+      status: "CANCELADA",
+      status_anterior: "FALHA",
+      created_at: "2026-11-23T08:00:00",
+      updated_at: "2026-11-23T20:05:00",
+      rota_id: null,
+      parada_ordem: null,
+    };
+
+    const delivery = toDeliveryFromBackend(dto);
+    expect(delivery.status).toBe("canceled");
+    expect(delivery.previousStatus).toBe("issue");
+    expect(delivery.issueReason).toBe("customer_absent");
+    expect(delivery.notes).toBe("Interfone sem resposta");
+    expect(delivery.history.at(-1)?.text).toBe("Cancelada após pendência registrada");
+  });
+
+  it("mapeia CANCELADA antes de sair sem motivo de pendência", () => {
+    const dto: BackendEntregaResponseDTO = {
+      id: 4,
+      pedido_id: "#1004",
+      endereco: "Rua D, 40",
+      latitude: -13.37,
+      longitude: -39.07,
+      demanda: 1,
+      janela_inicio: null,
+      janela_fim: null,
+      observacoes: null,
+      status: "CANCELADA",
+      status_anterior: "PENDENTE",
+      created_at: "2026-11-23T08:00:00",
+      updated_at: "2026-11-23T09:00:00",
+      rota_id: null,
+      parada_ordem: null,
+    };
+
+    const delivery = toDeliveryFromBackend(dto);
+    expect(delivery.status).toBe("canceled");
+    expect(delivery.previousStatus).toBe("waiting_departure");
+    expect(delivery.issueReason).toBeNull();
+    expect(delivery.history.at(-1)?.text).toBe("Entrega cancelada");
   });
 
   it("remove a nota de geocodificação anexada pela API ao editar", () => {
