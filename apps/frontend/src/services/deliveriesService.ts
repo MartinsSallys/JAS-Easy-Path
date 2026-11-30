@@ -80,7 +80,7 @@ export const httpDeliveriesService: DeliveriesService = {
   },
 
 async create(input) {
-    const coords = await geocodeAddress(input.address);
+    const coords = await resolveCoordinates(input);
     const payload = toBackendEntregaCreateDTO(input, coords, 1);
     try {
       const created = await http<BackendEntregaResponseDTO>("/entregas", {
