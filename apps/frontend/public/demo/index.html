@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JAS Easy Path — Comparativo de rota (demo)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+:root{
+  --paper:#EEF2F4; --ink:#17262E; --muted:#4A5C66;
+  --route:#0E7A6B; --tangle:#C23A2B; --line:#C9D4DA; --card:#fff;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);
+  font:400 16px/1.5 "Bricolage Grotesque",system-ui,-apple-system,"Segoe UI",sans-serif}
+.page{max-width:1280px;margin:0 auto;padding:28px 32px 20px}
+header{display:flex;align-items:center;gap:16px;margin-bottom:20px}
+header img{width:52px;height:52px}
+.brand h1{font-size:1.7rem;font-weight:800;letter-spacing:-.01em;margin:0}
+.brand h1 span{color:var(--route)}
+.brand p{margin:2px 0 0;color:var(--muted);font-size:.95rem}
+.tag{margin-left:auto;background:var(--ink);color:#fff;font-weight:600;font-size:.8rem;
+  padding:.4rem .8rem;border-radius:999px;letter-spacing:.04em}
+.cta{display:inline-flex;align-items:center;gap:7px;background:var(--route);color:#fff;
+  border:none;cursor:pointer;font:700 .85rem/1 inherit;padding:.55rem 1rem;border-radius:999px}
+.cta:hover{background:#0b6459}
+.cta svg{width:14px;height:14px}
+
+/* ---- KPI strip ---- */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;
+  padding:16px 20px;box-shadow:0 1px 3px rgba(23,38,46,.06)}
+.kpi .lbl{font-size:.8rem;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+.kpi .val{font-size:2rem;font-weight:800;line-height:1.15}
+.kpi .sub{font-size:.85rem;color:var(--muted)}
+.kpi.hero{border-color:var(--route);background:linear-gradient(160deg,#fff, #eaf5f3)}
+.kpi.hero .val{color:var(--route)}
+
+/* ---- maps ---- */
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;
+  overflow:hidden;box-shadow:0 1px 3px rgba(23,38,46,.06)}
+.panel.bad{border-top:5px solid var(--tangle)}
+.panel.good{border-top:5px solid var(--route)}
+.panel .head{display:flex;align-items:baseline;gap:10px;padding:14px 18px 10px}
+.panel .head h2{margin:0;font-size:1.15rem;font-weight:800}
+.panel.bad .head h2{color:var(--tangle)}
+.panel.good .head h2{color:var(--route)}
+.panel .head .pill{font-size:.72rem;font-weight:700;color:#fff;border-radius:999px;padding:.2rem .6rem}
+.panel.bad .pill{background:var(--tangle)}
+.panel.good .pill{background:var(--route)}
+.map{height:380px;background:#dfe6e9}
+.stats{display:flex;gap:24px;padding:12px 18px;border-top:1px solid var(--line)}
+.stats div b{display:block;font-size:1.35rem;font-weight:800}
+.stats div span{font-size:.8rem;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.seq{padding:0 18px 14px;display:flex;flex-wrap:nowrap;gap:5px;align-items:center;
+  white-space:nowrap;overflow:hidden}
+.seq i{font-style:normal;color:var(--muted);font-size:.75rem}
+.chip{background:var(--paper);border:1px solid var(--line);border-radius:999px;
+  padding:.15rem .5rem;font-size:.72rem;font-weight:600}
+.chip.dep{background:var(--ink);color:#fff;border-color:var(--ink)}
+
+footer{margin-top:18px;color:var(--muted);font-size:.8rem;line-height:1.55;border-top:1px solid var(--line);padding-top:12px}
+footer b{color:var(--ink)}
+
+/* numbered markers */
+.mk{width:26px;height:26px;border-radius:50%;color:#fff;font-weight:800;font-size:.82rem;
+  display:grid;place-items:center;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.mk.dep{width:30px;height:30px;border-radius:6px;background:var(--ink)}
+.mk-svg{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;
+  color:#fff;font-weight:800;font-size:.8rem;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.mk-svg.dep{width:30px;height:30px;border-radius:6px}
+.map svg{position:absolute;inset:0}
+.leaflet-container{font:inherit}
+</style>
+</head>
+<body>
+<div class="page">
+
+<header>
+  <img src="data:image/png;base64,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" alt="JAS Easy Path">
+  <div class="brand">
+    <h1>JAS <span>Easy Path</span></h1>
+    <p>rotas de entrega para pequenos comércios · comparativo real do motor de otimização</p>
+  </div>
+  <button id="dlcsv" class="cta" title="Baixa o CSV usado nesta comparação">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+      stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 21h16"/></svg>
+    Baixar CSV de pedidos
+  </button>
+  <div class="tag">DEMO COMERCIAL</div>
+</header>
+
+<section class="kpis">
+  <div class="kpi">
+    <div class="lbl">Entregas</div>
+    <div class="val">5</div>
+    <div class="sub">1 van · saída e retorno ao CD</div>
+  </div>
+  <div class="kpi hero">
+    <div class="lbl">Redução de distância</div>
+    <div class="val">−10,6%</div>
+    <div class="sub">24,840 km → 22,204 km</div>
+  </div>
+  <div class="kpi">
+    <div class="lbl">Distância economizada</div>
+    <div class="val">2,64 km</div>
+    <div class="sub">por rota, todos os dias</div>
+  </div>
+  <div class="kpi">
+    <div class="lbl">Tempo economizado</div>
+    <div class="val">4 min</div>
+    <div class="sub">90 min → 86 min (retorno 09:30 → 09:26)</div>
+  </div>
+</section>
+
+<section class="grid">
+
+  <div class="panel bad">
+    <div class="head"><h2>Sem otimização</h2><span class="pill">ordem do CSV</span></div>
+    <div class="map" id="mapA"></div>
+    <div class="stats">
+      <div><b>24,840 km</b><span>distância total</span></div>
+      <div><b>90 min</b><span>duração estimada</span></div>
+      <div><b>09:30</b><span>retorno ao CD</span></div>
+    </div>
+    <div class="seq">
+      <span class="chip dep">CD</span><i>→</i><span class="chip">TER-1001</span><i>→</i><span class="chip">TER-1002</span><i>→</i><span class="chip">TER-1003</span><i>→</i><span class="chip">TER-1004</span><i>→</i><span class="chip">TER-1005</span><i>→</i><span class="chip dep">CD</span>
+    </div>
+  </div>
+
+  <div class="panel good">
+    <div class="head"><h2>Com JAS Easy Path</h2><span class="pill">sequência ótima</span></div>
+    <div class="map" id="mapB"></div>
+    <div class="stats">
+      <div><b>22,204 km</b><span>distância total</span></div>
+      <div><b>86 min</b><span>duração estimada</span></div>
+      <div><b>09:26</b><span>retorno ao CD</span></div>
+    </div>
+    <div class="seq">
+      <span class="chip dep">CD</span><i>→</i><span class="chip">TER-1002</span><i>→</i><span class="chip">TER-1001</span><i>→</i><span class="chip">TER-1004</span><i>→</i><span class="chip">TER-1003</span><i>→</i><span class="chip">TER-1005</span><i>→</i><span class="chip dep">CD</span>
+    </div>
+  </div>
+
+</section>
+
+<footer>
+  <b>Como foi calculado:</b> os dois cenários usam o mesmo CSV de 5 pedidos em Teresina-PI, o mesmo depósito
+  (<b>CD Ficticio Neon</b>, Centro), a mesma van (capacidade 15), a mesma matriz de distâncias do produto
+  (Haversine em linha reta, ~30 km/h) e 8 min de atendimento por parada, dentro do expediente 08:00–18:00.
+  A sequência otimizada foi gerada pelo motor real do JAS Easy Path (OR-Tools) e é a <b>menor das 120 ordens possíveis</b>
+  (verificado por força bruta). Estimativas em linha reta — o percurso real pelas ruas é maior; cenário fictício para demonstração.
+</footer>
+
+</div>
+
+<script>
+/* ---- dados reais: docs/demo/comparacao-rota.json (gerado pelo motor em 30/11/2026) ---- */
+const DEPOT = {lat:-5.0900000, lon:-42.8000000, label:"CD Ficticio Neon"};
+const STOPS = {
+  "TER-1001":{lat:-5.0785881, lon:-42.7949879, nome:"Ana Clara Ribeiro", local:"Riverside Shopping"},
+  "TER-1002":{lat:-5.0848208, lon:-42.7897095, nome:"Bruno Sales",        local:"Teresina Shopping"},
+  "TER-1003":{lat:-5.0912447, lon:-42.8115112, nome:"Camila Duarte",      local:"Palácio de Karnak"},
+  "TER-1004":{lat:-5.0365970, lon:-42.8390927, nome:"Diego Fontenele",    local:"Parque Encontro dos Rios"},
+  "TER-1005":{lat:-5.1161379, lon:-42.7928720, nome:"Elisa Mourão",       local:"Estádio Albertão"},
+};
+const ROUTES = {
+  mapA:{order:["TER-1001","TER-1002","TER-1003","TER-1004","TER-1005"], color:"#C23A2B"},
+  mapB:{order:["TER-1002","TER-1001","TER-1004","TER-1003","TER-1005"], color:"#0E7A6B"},
+};
+
+function mkDiv(txt, cls, color){
+  return L.divIcon({className:"", html:`<div class="mk ${cls||""}" style="background:${color||"#17262E"}">${txt}</div>`,
+    iconSize:[30,30], iconAnchor:[15,15]});
+}
+
+function leafletMap(id, cfg){
+  const m = L.map(id, {scrollWheelZoom:false, zoomControl:true, attributionControl:false});
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19}).addTo(m);
+  const pts = cfg.order.map(k=>[STOPS[k].lat, STOPS[k].lon]);
+  const full = [[DEPOT.lat, DEPOT.lon], ...pts, [DEPOT.lat, DEPOT.lon]];
+  L.polyline(full, {color:cfg.color, weight:4, opacity:.85, dashArray:null}).addTo(m);
+  L.marker([DEPOT.lat,DEPOT.lon], {icon:mkDiv("CD","dep")}).addTo(m)
+    .bindTooltip(DEPOT.label, {direction:"top"});
+  cfg.order.forEach((k,i)=>{
+    const s = STOPS[k];
+    L.marker([s.lat,s.lon], {icon:mkDiv(i+1,"",cfg.color)}).addTo(m)
+     .bindTooltip(`<b>${i+1}. ${k}</b><br>${s.nome}<br>${s.local}`);
+  });
+  m.fitBounds(full, {padding:[28,28]});
+}
+
+/* fallback offline: mesmas rotas projetadas num plano cartesiano simples */
+function svgMap(id, cfg){
+  const el = document.getElementById(id);
+  const W = el.clientWidth || 600, H = el.clientHeight || 380, pad = 44;
+  const all = [[DEPOT.lat,DEPOT.lon], ...Object.values(STOPS).map(s=>[s.lat,s.lon])];
+  const lats = all.map(p=>p[0]), lons = all.map(p=>p[1]);
+  const minLa=Math.min(...lats), maxLa=Math.max(...lats);
+  const minLo=Math.min(...lons), maxLo=Math.max(...lons);
+  const sc = Math.min((W-2*pad)/((maxLo-minLo)*111320*Math.cos(-5.08*Math.PI/180)),
+                      (H-2*pad)/((maxLa-minLa)*110574));
+  const cx=(minLo+maxLo)/2, cy=(minLa+maxLa)/2;
+  const X = lon => W/2 + (lon-cx)*111320*Math.cos(-5.08*Math.PI/180)*sc;
+  const Y = lat => H/2 - (lat-cy)*110574*sc;
+  const path = cfg.order.map(k=>`${X(STOPS[k].lon)},${Y(STOPS[k].lat)}`).join(" L");
+  el.style.position="relative";
+  el.innerHTML = `<svg width="${W}" height="${H}">
+    <path d="M ${X(DEPOT.lon)},${Y(DEPOT.lat)} L ${path} L ${X(DEPOT.lon)},${Y(DEPOT.lat)}"
+      fill="none" stroke="${cfg.color}" stroke-width="4" stroke-linejoin="round" opacity=".85"/>
+    <g font-family="inherit">${cfg.order.map((k,i)=>{
+      const s=STOPS[k];
+      return `<g><circle cx="${X(s.lon)}" cy="${Y(s.lat)}" r="14" fill="${cfg.color}" stroke="#fff" stroke-width="2.5"/>
+        <text x="${X(s.lon)}" y="${Y(s.lat)+4}" text-anchor="middle" fill="#fff" font-weight="800" font-size="12">${i+1}</text></g>`;
+    }).join("")}
+    <rect x="${X(DEPOT.lon)-15}" y="${Y(DEPOT.lat)-15}" width="30" height="30" rx="6" fill="#17262E" stroke="#fff" stroke-width="2.5"/>
+    <text x="${X(DEPOT.lon)}" y="${Y(DEPOT.lat)+5}" text-anchor="middle" fill="#fff" font-weight="800" font-size="11">CD</text></g>
+  </svg>`;
+}
+
+/* ---- CSV embutido: docs/demo/pedidos-teresina.csv ---- */
+const CSV_DEMO = `pedido,cliente,telefone,endereco,janela_inicio,janela_fim,prioridade,observacoes
+TER-1001,Ana Clara Ribeiro,,"Riverside Shopping, Av. Ininga, 1201 - Jóquei, Teresina - PI",,,normal,Retirada no balcão de informações
+TER-1002,Bruno Sales,,"Teresina Shopping, Av. Raul Lopes, 1000 - Noivos, Teresina - PI",,,normal,Retirada no balcão de informações
+TER-1003,Camila Duarte,,"Palácio de Karnak, Av. Antonino Freire, 1450 - Centro, Teresina - PI",,,alta,Entregar no protocolo
+TER-1004,Diego Fontenele,,"Parque Encontro dos Rios, Teresina - PI",,,normal,Entregar na administração do parque
+TER-1005,Elisa Mourão,,"Estádio Albertão - Redenção, Teresina - PI",,,normal,Entregar na portaria principal
+`;
+
+document.getElementById("dlcsv").addEventListener("click", ()=>{
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([CSV_DEMO], {type:"text/csv;charset=utf-8"}));
+  a.download = "pedidos-teresina.csv";
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+
+window.addEventListener("load", ()=>{
+  Object.entries(ROUTES).forEach(([id,cfg])=>{
+    try{ if(window.L) leafletMap(id,cfg); else svgMap(id,cfg); }
+    catch(e){ svgMap(id,cfg); }
+  });
+});
+</script>
+</body>
+</html>
