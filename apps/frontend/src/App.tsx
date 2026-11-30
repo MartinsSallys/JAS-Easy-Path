@@ -4,6 +4,7 @@ import { AdminLayout } from "@/components/layout/AdminLayout";
 import DashboardPage from "@/pages/DashboardPage";
 import DeliveriesPage from "@/pages/DeliveriesPage";
 import DriverPage from "@/pages/DriverPage";
+import HistoryPage from "@/pages/HistoryPage";
 import RoutePage from "@/pages/RoutePage";
 import { useAppStore } from "@/store/useAppStore";
 
@@ -23,6 +24,7 @@ export default function App() {
           <Route index element={<DashboardPage />} />
           <Route path="entregas" element={<DeliveriesPage />} />
           <Route path="rota" element={<RoutePage />} />
+          <Route path="historico" element={<HistoryPage />} />
         </Route>
         {/* Tela do entregador: layout próprio, sem sidebar */}
         <Route path="/entregador" element={<DriverPage />} />

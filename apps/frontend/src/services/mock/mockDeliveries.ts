@@ -1,4 +1,4 @@
-import type { Delivery, NewDelivery, RoutePlan } from "@/types/domain";
+import type { Delivery, NewDelivery, Place, RoutePlan } from "@/types/domain";
 import { isDeliveryEditable } from "@/utils/delivery";
 import { issueLabel } from "@/utils/format";
 import { currentHHmm } from "@/utils/time";
@@ -6,13 +6,26 @@ import type { DeliveriesService } from "../deliveriesService";
 import { fakeGeocode } from "./fakeGeocode";
 import { loadDb, recalcRoute, resetDb, saveDb, wait, type MockDb } from "./mockDb";
 
+function resolveMockCoords(input: NewDelivery, origin: Place) {
+  if (
+    typeof input.lat === "number" &&
+    typeof input.lng === "number" &&
+    Number.isFinite(input.lat) &&
+    Number.isFinite(input.lng)
+  ) {
+    return { lat: input.lat, lng: input.lng };
+  }
+  return fakeGeocode(input.address, origin);
+}
+
 function build(input: NewDelivery, db: MockDb, position: number): Delivery {
+  const { lat: _ignoredLat, lng: _ignoredLng, ...rest } = input;
   return {
     id: crypto.randomUUID(),
-    ...input,
+    ...rest,
     orderCode: input.orderCode || `#${1001 + db.deliveries.length + position}`,
     hasExplicitTimeWindow: input.windowStart.trim() !== "" || input.windowEnd.trim() !== "",
-    ...fakeGeocode(input.address, db.route.origin),
+    ...resolveMockCoords(input, db.route.origin),
     status: "waiting_departure",
     issueReason: null,
     completedAt: null,
@@ -49,7 +62,18 @@ export const mockDeliveriesService: DeliveriesService = {
   async list() {
     await wait();
     const db = loadDb();
-    return db.deliveries.map((d) => ({ ...d, routeId: routeIdOf(d.id, db) }));
+    // Entregas canceladas ficam fora das listas operacionais, como na API real.
+    return db.deliveries
+      .filter((d) => d.status !== "canceled")
+      .map((d) => ({ ...d, routeId: routeIdOf(d.id, db) }));
+  },
+
+  async listCanceled() {
+    await wait();
+    const db = loadDb();
+    return db.deliveries
+      .filter((d) => d.status === "canceled")
+      .map((d) => ({ ...d, routeId: routeIdOf(d.id, db) }));
   },
 
   async create(input) {
@@ -85,13 +109,23 @@ export const mockDeliveriesService: DeliveriesService = {
       }
       const fixingAddressIssue =
         d.status === "issue" && d.issueReason === "address_not_found";
+      const { lat: _ignoredLat, lng: _ignoredLng, ...rest } = input;
+      const nextCoords =
+        typeof input.lat === "number" &&
+        typeof input.lng === "number" &&
+        Number.isFinite(input.lat) &&
+        Number.isFinite(input.lng)
+          ? { lat: input.lat, lng: input.lng }
+          : input.address !== d.address
+            ? fakeGeocode(input.address, origin)
+            : {};
       return {
         ...d,
-        ...input,
+        ...rest,
         orderCode: input.orderCode || d.orderCode,
         hasExplicitTimeWindow:
           input.windowStart.trim() !== "" || input.windowEnd.trim() !== "",
-        ...(input.address !== d.address ? fakeGeocode(input.address, origin) : {}),
+        ...nextCoords,
         status: fixingAddressIssue ? "waiting_departure" : d.status,
         issueReason: fixingAddressIssue ? null : d.issueReason,
         history: [...d.history, { at: currentHHmm(), text: "Pedido editado" }],
@@ -107,8 +141,8 @@ export const mockDeliveriesService: DeliveriesService = {
     const target = db.deliveries.find((d) => d.id === id);
     // Mesma regra do DELETE /entregas/{id} (issue #32): só estados
     // operacionais em curso são bloqueados. Entrega com pendência pode
-    // ser cancelada — o backend preserva o motivo e registra a transição
-    // FALHA -> CANCELADA; aqui o registro some da lista, como na API.
+    // ser cancelada — vira "canceled" preservando o motivo e o status
+    // anterior, e continua consultável no histórico, como na API real.
     if (target?.status === "in_progress" || target?.status === "completed") {
       throw new Error(
         "Entrega em andamento ou concluída não pode ser excluída — faz parte do histórico da rota.",
@@ -116,7 +150,25 @@ export const mockDeliveriesService: DeliveriesService = {
     }
     saveDb(
       recalcRoute({
-        deliveries: db.deliveries.filter((d) => d.id !== id),
+        deliveries: db.deliveries.map((d) =>
+          d.id === id
+            ? {
+                ...d,
+                previousStatus: d.status,
+                status: "canceled",
+                history: [
+                  ...d.history,
+                  {
+                    at: currentHHmm(),
+                    text:
+                      d.status === "issue"
+                        ? "Cancelada após pendência registrada"
+                        : "Entrega cancelada",
+                  },
+                ],
+              }
+            : d,
+        ),
         route: removeStopFromVehicles(db.route, id),
       }),
     );
