@@ -2,6 +2,8 @@
 
 Distância da ordem de cadastro × sequência gerada pelo solver real, para o CSV [`pedidos-teresina.csv`](pedidos-teresina.csv).
 
+A comparação se refere apenas aos cinco pedidos do CSV. Os totais do **Resumo do dia** somam todo o banco da demo, inclusive pedidos de testes anteriores, e não são resultado deste cenário.
+
 > **Estimativas em linha reta.** As distâncias somam trechos retos (Haversine) entre as coordenadas, a mesma matriz usada hoje pela aplicação. O percurso real pelas ruas é maior e pode mudar a comparação. As durações supõem ~30 km/h constantes e 8 minutos por parada, sem trânsito. O cenário é fictício: o resultado não mede uma operação real nem promete economia.
 
 ## Cenário
