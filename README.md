@@ -25,9 +25,9 @@ O MVP está funcional e em desenvolvimento ativo. O repositório é um monorepo 
 
 - **`route_engine/`** — motor de otimização em Python com Google OR-Tools. Valida o problema (CVRP com janelas de entrega e capacidade) e devolve a sequência de paradas por veículo.
 - **`backend/`** — API FastAPI (Python 3.11+). Cadastro, edição e exclusão de entregas, depósitos, veículos e rotas; geocodificação via Nominatim; otimização delegada ao `route_engine`. Persistência em PostgreSQL (asyncpg + Alembic); os testes rodam em SQLite.
-- **`apps/frontend/`** — aplicação React + Vite. Telas de entregas (cadastro manual, edição, exclusão, importação CSV), rota no mapa (Leaflet), visão do entregador, histórico de entregas canceladas e dashboard de KPIs.
-- **`scripts/`** — utilitários executados a partir da raiz: `seed_demo.py` (semeia dados de demonstração via API) e `validacao_piloto.py` (simula operações piloto e registra métricas).
-- **`docs/`** — `api.md` (contrato entre frontend e backend), `arquitetura-mvp.md` (decisões do MVP) e `validacao-piloto.md` + `validacao-piloto-resultados.json` (validação da proposta junto a operações piloto).
+- **`apps/frontend/`** — aplicação React + Vite. Telas de entregas (cadastro manual, edição, exclusão, importação CSV), rota no mapa (Leaflet), visão do entregador, histórico de desfechos (entregas concluídas, com pendência ou canceladas) e dashboard de KPIs.
+- **`scripts/`** — utilitários executados a partir da raiz: `seed_demo.py` (semeia dados de demonstração via API), `validacao_piloto.py` (simula operações piloto e registra métricas) e `comparar_rota_demo.py` (compara a ordem de cadastro do CSV de demonstração com a sequência do solver).
+- **`docs/`** — `api.md` (contrato entre frontend e backend), `arquitetura-mvp.md` (decisões do MVP), `validacao-piloto.md` + `validacao-piloto-resultados.json` (validação da proposta junto a operações piloto) e `demo/` (CSV de pedidos de Teresina e `comparacao-rota.md`, a comparação ordem de cadastro × solver).
 
 O fluxo de contribuição está descrito em `contributing.md`.
 
