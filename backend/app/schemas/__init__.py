@@ -189,6 +189,7 @@ class RotaOptimizeRequest(BaseModel):
     minimize: str = Field(default="distance", pattern="^(distance|duration)$")
     time_limit_seconds: int = Field(default=30, ge=5, le=300)
     allow_unassigned: bool = False
+    entrega_ids: list[int] | None = None
 
 
 class RotaResponse(RotaBase):

@@ -128,58 +128,24 @@ export const httpRoutesService: RoutesService = {
         );
       }
 
-      // Issue #40: se a rota ativa ficou vazia (todas as paradas anteriores foram canceladas),
-      // vincula as novas entregas diretamente nela sem duplicar rotas e faz rollback se falhar.
-      const anexadas: BackendEntregaResponseDTO[] = [];
-      if (novasSemVinculo.length > 0 && rotaVazia) {
-        try {
-          for (const entrega of novasSemVinculo) {
-            await http<BackendEntregaResponseDTO>(`/entregas/${entrega.id}`, {
-              method: "PUT",
-              body: JSON.stringify({
-                rota_id: rotaAtiva.id,
-                status: "ATRIBUIDA",
-              }),
-            });
-            anexadas.push(entrega);
-          }
-        } catch (err) {
-          for (const entrega of anexadas) {
-            await http<BackendEntregaResponseDTO>(`/entregas/${entrega.id}`, {
-              method: "PUT",
-              body: JSON.stringify({
-                rota_id: entrega.rota_id,
-                status: entrega.status,
-              }),
-            }).catch(() => {});
-          }
-          throw err;
-        }
-      }
+      // Issue #40: se a rota ativa ficou vazia, envia entrega_ids diretamente no
+      // POST /rotas/{id}/otimizar para que o backend vincule e otimize atomicamente
+      // (preservando PENDENTE e rota_id=null via rollback se a otimização falhar).
+      const payload =
+        novasSemVinculo.length > 0 && rotaVazia
+          ? {
+              ...OPTIMIZE_PAYLOAD,
+              entrega_ids: novasSemVinculo.map((e) => e.id),
+            }
+          : OPTIMIZE_PAYLOAD;
 
-      // Reotimiza a própria rota ativa in-place: se o solver falhar e novas entregas
-      // tiverem sido anexadas agora, desfaz o vínculo delas antes de propagar o erro.
-      let reotimizada: BackendRotaWithParadasResponseDTO;
-      try {
-        reotimizada = await http<BackendRotaWithParadasResponseDTO>(
-          `/rotas/${rotaAtiva.id}/otimizar`,
-          {
-            method: "POST",
-            body: JSON.stringify(OPTIMIZE_PAYLOAD),
-          },
-        );
-      } catch (err) {
-        for (const entrega of anexadas) {
-          await http<BackendEntregaResponseDTO>(`/entregas/${entrega.id}`, {
-            method: "PUT",
-            body: JSON.stringify({
-              rota_id: entrega.rota_id,
-              status: entrega.status,
-            }),
-          }).catch(() => {});
-        }
-        throw err;
-      }
+      const reotimizada = await http<BackendRotaWithParadasResponseDTO>(
+        `/rotas/${rotaAtiva.id}/otimizar`,
+        {
+          method: "POST",
+          body: JSON.stringify(payload),
+        },
+      );
 
       return toRoutePlanFromBackend(reotimizada, deposito, veiculo);
     }

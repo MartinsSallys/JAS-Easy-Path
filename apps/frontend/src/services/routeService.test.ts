@@ -352,7 +352,7 @@ describe("httpRoutesService — criação, reotimização segura e bloqueio de t
     expect(entregaOntem.parada_ordem).toBe(1);
   });
 
-  it("retoma o planejamento em rota ativa vazia vinculando o novo pedido sem duplicar rotas (issue #40)", async () => {
+  it("retoma o planejamento em rota ativa vazia enviando entrega_ids no POST /otimizar sem duplicar rotas (issue #40)", async () => {
     const dbEntregas = [
       {
         id: 10,
@@ -399,7 +399,7 @@ describe("httpRoutesService — criação, reotimização segura e bloqueio de t
       },
     ];
 
-    let postRotasCount = 0;
+    let capturedEntregaIds: number[] | undefined;
 
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);
@@ -436,14 +436,8 @@ describe("httpRoutesService — criação, reotimização segura e bloqueio de t
         return jsonResponse(dbEntregas);
       }
 
-      if (url.includes("/entregas/11") && method === "PUT") {
-        const body = JSON.parse(String(init?.body)) as {
-          rota_id: number | null;
-          status: string;
-        };
-        dbEntregas[1].rota_id = body.rota_id;
-        dbEntregas[1].status = body.status;
-        return jsonResponse(dbEntregas[1]);
+      if (url.includes("/entregas") && method === "PUT") {
+        throw new Error("Não deveria chamar PUT /entregas/{id}; o vínculo deve ir no POST /otimizar");
       }
 
       if (url.includes("/rotas?") && method === "GET") {
@@ -451,11 +445,12 @@ describe("httpRoutesService — criação, reotimização segura e bloqueio de t
       }
 
       if (url.endsWith("/rotas") && method === "POST") {
-        postRotasCount += 1;
         throw new Error("Não deveria criar nova rota quando já existe rota ativa vazia");
       }
 
       if (url.includes("/rotas/1/otimizar") && method === "POST") {
+        const body = JSON.parse(String(init?.body)) as { entrega_ids?: number[] };
+        capturedEntregaIds = body.entrega_ids;
         dbRotas[0].status = "OTIMIZADA";
         dbRotas[0].distancia_total_km = 2.4;
         dbRotas[0].tempo_total_min = 12;
@@ -487,14 +482,12 @@ describe("httpRoutesService — criação, reotimização segura e bloqueio de t
 
     const plan = await httpRoutesService.optimize();
 
-    expect(postRotasCount).toBe(0);
+    expect(capturedEntregaIds).toEqual([11]);
     expect(plan.id).toBe("1");
     expect(plan.routes[0].stopIds).toEqual(["11"]);
-    expect(dbEntregas[1].rota_id).toBe(1);
-    expect(dbEntregas[1].status).toBe("ATRIBUIDA");
   });
 
-  it("faz rollback do vínculo do novo pedido se a otimização da rota vazia falhar (issue #40)", async () => {
+  it("propaga erro 422 quando a otimização da rota vazia falha sem mutar entregas no front (issue #40)", async () => {
     const dbEntregas = [
       {
         id: 10,
@@ -559,14 +552,8 @@ describe("httpRoutesService — criação, reotimização segura e bloqueio de t
         return jsonResponse(dbEntregas);
       }
 
-      if (url.includes("/entregas/11") && method === "PUT") {
-        const body = JSON.parse(String(init?.body)) as {
-          rota_id: number | null;
-          status: string;
-        };
-        dbEntregas[1].rota_id = body.rota_id;
-        dbEntregas[1].status = body.status;
-        return jsonResponse(dbEntregas[1]);
+      if (url.includes("/entregas") && method === "PUT") {
+        throw new Error("Não deveria chamar PUT /entregas/{id}");
       }
 
       if (url.includes("/rotas?") && method === "GET") {
@@ -597,8 +584,5 @@ describe("httpRoutesService — criação, reotimização segura e bloqueio de t
     });
 
     await expect(httpRoutesService.optimize()).rejects.toThrow(HttpError);
-
-    expect(dbEntregas[1].rota_id).toBeNull();
-    expect(dbEntregas[1].status).toBe("PENDENTE");
   });
 });
