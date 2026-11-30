@@ -138,7 +138,13 @@ O esquema é gerido pelo **Alembic** — `create_all` não altera tabelas existe
 ### Teste ponta a ponta (dados fictícios)
 
 1. `curl https://<api>.onrender.com/api/v1/health/ready` → `{"status":"ready","database":"connected"}`.
-2. `curl -X POST https://<api>.onrender.com/api/v1/depositos -H 'Content-Type: application/json' -d '{"nome":"CD Ficticio","endereco":"Rua Exemplo, 100 - Teresina, PI","latitude":-5.09,"longitude":-42.8}'` → `201`.
+2. Semeie depósito, veículo, entregas e rota de uma vez (idempotente — reexecutar não duplica):
+
+   ```bash
+   JAS_API_URL=https://<api>.onrender.com/api/v1 python scripts/seed_demo.py --optimize
+   ```
+
+   > **Data da rota:** `rota.data` é o **dia da operação no fuso do motorista** (`America/Fortaleza`, UTC-3), a mesma data que o frontend usa (data local do navegador). Nunca a data UTC do servidor — depois das 21h já virou o dia seguinte em UTC, mas ainda é o dia anterior aqui, e a rota fica invisível para o app até meia-noite local. Use `--date AAAA-MM-DD` para forçar outra data.
 3. No site do Pages, cadastre 2–3 entregas fictícias, abra `/entregador` diretamente pela URL (valida o `_redirects`) e otimize a rota.
 4. Confira os registros nas tabelas do Neon.
 
@@ -151,6 +157,7 @@ O esquema é gerido pelo **Alembic** — `create_all` não altera tabelas existe
 - **`table already exists` no `alembic upgrade`:** o banco foi criado por `create_all` — rode `alembic stamp 001_initial` e repita o upgrade.
 - **Falha/timeout ao conectar no Neon:** falta `?ssl=require`; o plano gratuito do Neon também hiberna — a primeira requisição pode demorar (`pool_pre_ping` já está ativo).
 - **`The asyncio extension requires an async driver`:** `DATABASE_URL` sem `+asyncpg` — use `postgresql+asyncpg://...`.
+- **Rota cadastrada via API/script não aparece no `/entregador`:** `rota.data` foi gravada com a data UTC do servidor, mas o app filtra pela data local do navegador — corrija com `PUT /api/v1/rotas/{id}` enviando `{"data":"<dia local>"}` (o `scripts/seed_demo.py` já usa `America/Fortaleza`).
 
 ### Segurança
 
