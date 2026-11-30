@@ -55,6 +55,49 @@ class ParadaStatus(enum.StrEnum):
     PULADA = "PULADA"
 
 
+class Usuario(Base):
+    __tablename__ = "usuarios"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(254), unique=True, index=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=func.now())
+    ultimo_login_em: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+    sessoes: Mapped[list["Sessao"]] = relationship(back_populates="usuario")
+
+
+class CodigoAcesso(Base):
+    """Código temporário (OTP) enviado por e-mail para iniciar sessão.
+
+    Apenas o hash SHA-256 do código é persistido — o valor em claro existe
+    somente no e-mail enviado ao usuário."""
+
+    __tablename__ = "codigos_acesso"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(254), index=True, nullable=False)
+    codigo_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    expira_em: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    tentativas: Mapped[int] = mapped_column(Integer, default=0)
+    consumido_em: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=func.now())
+
+
+class Sessao(Base):
+    """Sessão autenticada. O cliente guarda o token; no banco fica só o hash."""
+
+    __tablename__ = "sessoes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), index=True, nullable=False)
+    criada_em: Mapped[datetime] = mapped_column(DateTime, default=func.now())
+    expira_em: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    encerrada_em: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+    usuario: Mapped[Usuario] = relationship(back_populates="sessoes")
+
+
 class Deposito(Base):
     __tablename__ = "depositos"
 

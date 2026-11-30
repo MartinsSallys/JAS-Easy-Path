@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   Loader2,
+  LogOut,
   MapPin,
   Navigation,
   Phone,
@@ -14,6 +15,8 @@ import {
   Truck,
 } from "lucide-react";
 import type { IssueReason } from "@/types/domain";
+import { logout } from "@/services/auth";
+import { USE_MOCK } from "@/services/config";
 import { useNow } from "@/hooks/useNow";
 import { useAppStore } from "@/store/useAppStore";
 import { issueLabel } from "@/utils/format";
@@ -98,6 +101,17 @@ export default function DriverPage() {
               className="h-7 w-7 rounded-lg object-contain"
             />
             <span className="font-mono text-xs text-slate-500">{now}</span>
+            {!USE_MOCK ? (
+              <button
+                type="button"
+                onClick={() => void logout()}
+                aria-label="Sair"
+                className="inline-flex min-h-10 items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900"
+              >
+                <LogOut className="h-4 w-4" />
+                Sair
+              </button>
+            ) : null}
           </div>
         </header>
 

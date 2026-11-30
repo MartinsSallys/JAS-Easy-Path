@@ -106,14 +106,17 @@ def operation_day(now: datetime | None = None) -> date:
 
 
 class ApiClient:
-    def __init__(self, base_url: str) -> None:
+    def __init__(self, base_url: str, token: str | None = None) -> None:
         self.base_url = base_url.rstrip("/")
+        self.token = token
 
     def request(
         self, method: str, path: str, body: dict | None = None
     ) -> tuple[int, object]:
         req = urllib.request.Request(self.base_url + path, method=method)
         data = None
+        if self.token:
+            req.add_header("Authorization", f"Bearer {self.token}")
         if body is not None:
             req.add_header("Content-Type", "application/json")
             data = json.dumps(body).encode()
@@ -294,7 +297,28 @@ def main() -> int:
     args = parser.parse_args()
 
     dia = date.fromisoformat(args.date) if args.date else operation_day()
-    api = ApiClient(args.api_url)
+
+    # A API exige sessão (login por código de e-mail). Opções:
+    #   JAS_API_TOKEN   — token Bearer já emitido por POST /auth/sessoes;
+    #   JAS_AUTH_EMAIL + JAS_AUTH_CODIGO — o script troca por um token.
+    token = os.environ.get("JAS_API_TOKEN")
+    api = ApiClient(args.api_url, token=token)
+    email = os.environ.get("JAS_AUTH_EMAIL")
+    codigo = os.environ.get("JAS_AUTH_CODIGO")
+    if not token and email and codigo:
+        status, sessao = api.request(
+            "POST", "/auth/sessoes",
+            {"email": email, "codigo": codigo},
+        )
+        if status >= 400:
+            raise RuntimeError(f"login falhou → {status}: {sessao}")
+        api.token = sessao["token"]
+        print(f"sessão iniciada para {sessao['email']}")
+    elif not token:
+        print(
+            "aviso: sem JAS_API_TOKEN nem JAS_AUTH_EMAIL+JAS_AUTH_CODIGO — "
+            "a API protegida responderá 401"
+        )
 
     print(f"API: {api.base_url}")
     print(f"dia da operação (America/Fortaleza): {dia.isoformat()}")

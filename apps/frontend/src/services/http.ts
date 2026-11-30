@@ -1,5 +1,6 @@
 import type { ApiErrorDTO } from "@/types/dto";
 import { API_URL } from "./config";
+import { clearSession, getToken } from "./session";
 
 export class HttpError extends Error {
   readonly status: number;
@@ -40,10 +41,19 @@ function extractErrorMessage(body: FastApiErrorBody, fallback: string): string {
 
 /** Único lugar do projeto que chama fetch. Devolve o JSON já tipado como T. */
 export async function http<T>(path: string, init?: RequestInit): Promise<T> {
+  const token = getToken();
   const response = await fetch(`${API_URL}${path}`, {
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
     ...init,
   });
+
+  if (response.status === 401 && token) {
+    // Sessão expirada/revogada no servidor: volta para a tela de login.
+    clearSession();
+  }
 
   if (!response.ok) {
     let message = `Erro ${response.status} ao chamar ${path}`;

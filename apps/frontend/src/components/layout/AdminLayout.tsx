@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import {
   History,
   LayoutDashboard,
+  LogOut,
   MapPinned,
   Menu,
   PackageSearch,
@@ -10,7 +11,9 @@ import {
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { logout } from "@/services/auth";
 import { USE_MOCK } from "@/services/config";
+import { getEmail, onAuthChange } from "@/services/session";
 import { useAppStore } from "@/store/useAppStore";
 
 const links = [
@@ -25,6 +28,7 @@ export function AdminLayout() {
   const loading = useAppStore((s) => s.loading);
   const error = useAppStore((s) => s.error);
   const clearError = useAppStore((s) => s.clearError);
+  const email = useSyncExternalStore(onAuthChange, getEmail);
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 md:flex">
@@ -123,6 +127,21 @@ export function AdminLayout() {
               Conectado à API
             </span>
           )}
+          {!USE_MOCK && email ? (
+            <div className="mt-3 flex items-center justify-between gap-2">
+              <span className="min-w-0 truncate" title={email}>
+                {email}
+              </span>
+              <button
+                type="button"
+                onClick={() => void logout()}
+                className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-md px-2 font-medium text-slate-300 hover:bg-slate-900 hover:text-white"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                Sair
+              </button>
+            </div>
+          ) : null}
         </div>
       </aside>
 

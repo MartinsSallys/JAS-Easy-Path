@@ -306,3 +306,25 @@ class OptimizationResponse(BaseModel):
 class HealthResponse(BaseModel):
     status: str
     version: str = "0.1.0"
+
+
+# --- Auth Schemas ---
+class SolicitarCodigoRequest(BaseModel):
+    email: str = Field(..., min_length=3, max_length=254)
+
+
+class CriarSessaoRequest(BaseModel):
+    email: str = Field(..., min_length=3, max_length=254)
+    codigo: str = Field(..., min_length=6, max_length=6, pattern=r"^\d{6}$")
+
+
+class SessaoResponse(BaseModel):
+    token: str
+    token_type: str = "bearer"
+    expira_em: datetime
+    email: str
+
+
+class UsuarioResponse(BaseModel):
+    id: int
+    email: str

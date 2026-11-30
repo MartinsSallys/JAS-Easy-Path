@@ -116,6 +116,8 @@ A imagem fixa Python 3.11 e o start roda `alembic upgrade head` antes do uvicorn
 | `CORS_ORIGINS` | URL **exata** do frontend, ex.: `https://jas-easy-path.pages.dev` |
 | `AUTO_CREATE_TABLES` | `false` (já definido no `render.yaml`) |
 | `ORS_API_KEY` | opcional |
+| `RESEND_API_KEY` | chave da conta Resend — envia o código de login por e-mail. Sem ela o código sai no log do serviço |
+| `EMAIL_FROM` | remetente verificado no Resend, ex.: `JAS Easy Path <login@seudominio.com>` |
 
 ### 3. Cloudflare Pages (frontend)
 
@@ -141,7 +143,14 @@ O esquema é gerido pelo **Alembic** — `create_all` não altera tabelas existe
 2. Semeie depósito, veículo, entregas e rota de uma vez (idempotente — reexecutar não duplica):
 
    ```bash
-   JAS_API_URL=https://<api>.onrender.com/api/v1 python scripts/seed_demo.py --optimize
+   # 1) peça o código de login (chega por e-mail)
+   curl -X POST https://<api>.onrender.com/api/v1/auth/codigo \
+     -H "Content-Type: application/json" -d '{"email":"voce@empresa.com"}'
+
+   # 2) rode o seed com o código recebido — o script faz o login sozinho
+   JAS_API_URL=https://<api>.onrender.com/api/v1 \
+   JAS_AUTH_EMAIL=voce@empresa.com JAS_AUTH_CODIGO=123456 \
+     python scripts/seed_demo.py --optimize
    ```
 
    > **Data da rota:** `rota.data` é o **dia da operação no fuso do motorista** (`America/Fortaleza`, UTC-3), a mesma data que o frontend usa (data local do navegador). Nunca a data UTC do servidor — depois das 21h já virou o dia seguinte em UTC, mas ainda é o dia anterior aqui, e a rota fica invisível para o app até meia-noite local. Use `--date AAAA-MM-DD` para forçar outra data.
@@ -159,15 +168,24 @@ O esquema é gerido pelo **Alembic** — `create_all` não altera tabelas existe
 - **`The asyncio extension requires an async driver`:** `DATABASE_URL` sem `+asyncpg` — use `postgresql+asyncpg://...`.
 - **Rota cadastrada via API/script não aparece no `/entregador`:** `rota.data` foi gravada com a data UTC do servidor, mas o app filtra pela data local do navegador — corrija com `PUT /api/v1/rotas/{id}` enviando `{"data":"<dia local>"}` (o `scripts/seed_demo.py` já usa `America/Fortaleza`).
 
-### Segurança
+### Autenticação e segurança
 
-- **A API ainda não tem autenticação nem autorização** — qualquer pessoa com a URL pode ler e alterar dados. Publique apenas para demonstração/piloto com dados fictícios até implementar auth.
+O acesso é por **código temporário enviado por e-mail** (sem senha):
+
+1. `POST /api/v1/auth/codigo` com `{"email": "..."}` → a API envia um código de 6 dígitos via Resend (expira em `AUTH_CODIGO_TTL_MINUTOS`, padrão 10 min; máx. `AUTH_MAX_TENTATIVAS_CODIGO` tentativas).
+2. `POST /api/v1/auth/sessoes` com `{"email": "...", "codigo": "......"}` → devolve `token` + `expira_em`. Cada verificação **cria uma sessão nova** (válida por `AUTH_SESSAO_TTL_HORAS`, padrão 24h).
+3. O frontend guarda o token e envia `Authorization: Bearer <token>` em todas as chamadas. `DELETE /api/v1/auth/sessoes/atual` encerra a sessão (logout).
+
+Todos os endpoints exigem sessão, exceto `/auth/*` e `/health*`. No banco só ficam os **hashes** do código e do token. Qualquer e-mail consegue entrar — se for preciso restringir o piloto a e-mails cadastrados, é uma mudança pequena em `solicitar_codigo`.
+
+- Sem `RESEND_API_KEY` a API roda em modo dev: o código é gravado no **log** do serviço em vez de enviado — útil em dev local, mas em produção configure a chave.
 - Nunca commite `.env`, credenciais ou connection strings; as variáveis ficam nos dashboards das plataformas.
 
 ### Checklist manual (responsável pelas contas)
 
 - [ ] Neon: criar projeto/database e copiar a connection string
-- [ ] Render: criar Blueprint (ou Web Service Docker) e preencher `DATABASE_URL`, `CORS_ORIGINS` e `ORS_API_KEY` (opcional)
+- [ ] Resend: criar conta, verificar domínio e gerar API key
+- [ ] Render: criar Blueprint (ou Web Service Docker) e preencher `DATABASE_URL`, `CORS_ORIGINS`, `RESEND_API_KEY`, `EMAIL_FROM` e `ORS_API_KEY` (opcional)
 - [ ] Render: anotar a URL pública `https://<servico>.onrender.com`
 - [ ] Cloudflare Pages: criar o projeto (root `apps/frontend`, build `npm run build`, output `dist`, `NODE_VERSION=22`) com `VITE_USE_MOCK=false` e `VITE_API_URL=<url-do-render>/api/v1`
 - [ ] Voltar ao Render e ajustar `CORS_ORIGINS` com a URL final do Pages
