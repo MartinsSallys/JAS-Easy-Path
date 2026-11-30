@@ -27,5 +27,9 @@ async def get_session() -> AsyncSession:
 
 
 async def init_db() -> None:
+    if not settings.auto_create_tables:
+        return
+    import app.models  # noqa: F401, PLC0415  # registra tabelas; import adiado p/ evitar ciclo
+
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)

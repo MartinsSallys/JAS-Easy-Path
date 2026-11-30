@@ -1,4 +1,4 @@
-import type { Delivery, NewDelivery, RoutePlan } from "@/types/domain";
+import type { Delivery, NewDelivery, Place, RoutePlan } from "@/types/domain";
 import { isDeliveryEditable } from "@/utils/delivery";
 import { issueLabel } from "@/utils/format";
 import { currentHHmm } from "@/utils/time";
@@ -6,13 +6,26 @@ import type { DeliveriesService } from "../deliveriesService";
 import { fakeGeocode } from "./fakeGeocode";
 import { loadDb, recalcRoute, resetDb, saveDb, wait, type MockDb } from "./mockDb";
 
+function resolveMockCoords(input: NewDelivery, origin: Place) {
+  if (
+    typeof input.lat === "number" &&
+    typeof input.lng === "number" &&
+    Number.isFinite(input.lat) &&
+    Number.isFinite(input.lng)
+  ) {
+    return { lat: input.lat, lng: input.lng };
+  }
+  return fakeGeocode(input.address, origin);
+}
+
 function build(input: NewDelivery, db: MockDb, position: number): Delivery {
+  const { lat: _ignoredLat, lng: _ignoredLng, ...rest } = input;
   return {
     id: crypto.randomUUID(),
-    ...input,
+    ...rest,
     orderCode: input.orderCode || `#${1001 + db.deliveries.length + position}`,
     hasExplicitTimeWindow: input.windowStart.trim() !== "" || input.windowEnd.trim() !== "",
-    ...fakeGeocode(input.address, db.route.origin),
+    ...resolveMockCoords(input, db.route.origin),
     status: "waiting_departure",
     issueReason: null,
     completedAt: null,
@@ -96,13 +109,23 @@ export const mockDeliveriesService: DeliveriesService = {
       }
       const fixingAddressIssue =
         d.status === "issue" && d.issueReason === "address_not_found";
+      const { lat: _ignoredLat, lng: _ignoredLng, ...rest } = input;
+      const nextCoords =
+        typeof input.lat === "number" &&
+        typeof input.lng === "number" &&
+        Number.isFinite(input.lat) &&
+        Number.isFinite(input.lng)
+          ? { lat: input.lat, lng: input.lng }
+          : input.address !== d.address
+            ? fakeGeocode(input.address, origin)
+            : {};
       return {
         ...d,
-        ...input,
+        ...rest,
         orderCode: input.orderCode || d.orderCode,
         hasExplicitTimeWindow:
           input.windowStart.trim() !== "" || input.windowEnd.trim() !== "",
-        ...(input.address !== d.address ? fakeGeocode(input.address, origin) : {}),
+        ...nextCoords,
         status: fixingAddressIssue ? "waiting_departure" : d.status,
         issueReason: fixingAddressIssue ? null : d.issueReason,
         history: [...d.history, { at: currentHHmm(), text: "Pedido editado" }],

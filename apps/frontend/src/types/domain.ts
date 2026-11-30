@@ -53,11 +53,14 @@ export interface Delivery {
 }
 
 /** O que o usuário preenche ao cadastrar. Coordenadas e status vêm do sistema. */
+/** O que o usuário preenche ao cadastrar. Coordenadas vêm da sugestão ou da geocodificação. */
 export interface NewDelivery {
   orderCode: string;
   customerName: string;
   phone: string;
   address: string;
+  lat?: number;
+  lng?: number;
   windowStart: string;
   windowEnd: string;
   priority: Priority;

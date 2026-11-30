@@ -83,6 +83,89 @@ Observações:
 - `ORS_API_KEY` (OpenRouteService) é opcional: sem ela, a matriz de custos usa distância em linha reta (Haversine).
 - O serviço `frontend` do `docker-compose.yml` ainda não possui Dockerfile — rode o app via `npm` como acima.
 
+## Deploy (produção)
+
+Arquitetura alvo: frontend no **Cloudflare Pages**, API no **Render** e banco no **Neon** (PostgreSQL). Nenhum serviço é publicado pelo repositório — a criação dos três é manual (checklist no fim da seção).
+
+### 1. Neon (banco)
+
+Crie o projeto e copie a connection string. A API usa o driver `asyncpg`:
+
+```text
+DATABASE_URL=postgresql+asyncpg://USER:SENHA@HOST/DB?ssl=require
+```
+
+`postgres://` e `postgresql://` também são aceitos — a API converte para `+asyncpg` e traduz `sslmode=require` → `ssl=require`, removendo `channel_binding` (que o asyncpg não aceita).
+
+- **App (API):** use a URL **pooled** (host com `-pooler`) — é a `DATABASE_URL` do `neon deploy`.
+- **Migrações manuais:** prefira a URL **direct** (`DATABASE_URL_UNPOOLED`). No container, o `alembic upgrade head` do boot usa a pooled e funciona normalmente.
+- O `neon.ts` na raiz declara o serviço Postgres para o fluxo `neon init`/`neon deploy` (CLI do Neon); o link do projeto fica em `.neon` (ignorado pelo git).
+
+### 2. Render (API)
+
+Duas opções — em ambas o build usa o `backend/Dockerfile` com contexto na **raiz do repo** (necessário para instalar o `route_engine` local):
+
+- **Blueprint:** Dashboard → *New → Blueprint* → este repo. O `render.yaml` cria o web service Docker; preencha as env vars marcadas `sync: false` no dashboard.
+- **Manual:** *New → Web Service* → runtime **Docker**, `Dockerfile Path: backend/Dockerfile`, `Docker Build Context Directory: .` (raiz), health check `/api/v1/health`.
+
+A imagem fixa Python 3.11 e o start roda `alembic upgrade head` antes do uvicorn, na porta `$PORT` fornecida pelo Render (sem `--reload`).
+
+| Variável | Valor |
+| --- | --- |
+| `DATABASE_URL` | connection string do Neon (ver acima) |
+| `CORS_ORIGINS` | URL **exata** do frontend, ex.: `https://jas-easy-path.pages.dev` |
+| `AUTO_CREATE_TABLES` | `false` (já definido no `render.yaml`) |
+| `ORS_API_KEY` | opcional |
+
+### 3. Cloudflare Pages (frontend)
+
+- *Root directory*: `apps/frontend` · *Build command*: `npm run build` · *Output*: `dist`
+- Variável de build: `NODE_VERSION=22` (Vite 8 exige Node ≥ 20.19)
+- Variáveis de ambiente:
+  - `VITE_USE_MOCK=false`
+  - `VITE_API_URL=https://<servico>.onrender.com/api/v1` — **incluindo `/api/v1`**; a variável é embutida no build, então mudá-la exige *retry deployment*
+
+`apps/frontend/public/_redirects` já contém o fallback SPA (`/* → /index.html`), então abrir `/entregas`, `/rota` ou `/entregador` diretamente pela URL funciona.
+
+### Migrações de banco em produção
+
+O esquema é gerido pelo **Alembic** — `create_all` não altera tabelas existentes, por isso `AUTO_CREATE_TABLES=false` em produção e o boot roda `alembic upgrade head`.
+
+- **Nova alteração de esquema** (ex.: migração do PR #36): gere a revisão com `cd backend && alembic revision --autogenerate -m "..."`, **revise o arquivo gerado** em `migrations/versions/` e commite. A migração `002_schema_sync` já alinhou o esquema aos modelos (havia desvios na `001_initial`), então o autogenerate deve conter **apenas** as alterações pretendidas — confirme com `alembic check` após um `upgrade head` local. No deploy seguinte ela é aplicada automaticamente.
+- **Banco criado antes desta mudança** (tabelas do `create_all`, sem `alembic_version`): rode uma vez `cd backend && alembic stamp 001_initial` com `DATABASE_URL` do banco, e depois `alembic upgrade head`.
+- Não deixe o `create_all` criar tabelas novas antes do `upgrade` na mesma base: a ordem errada faz o Alembic falhar com `table already exists`.
+
+### Teste ponta a ponta (dados fictícios)
+
+1. `curl https://<api>.onrender.com/api/v1/health/ready` → `{"status":"ready","database":"connected"}`.
+2. `curl -X POST https://<api>.onrender.com/api/v1/depositos -H 'Content-Type: application/json' -d '{"nome":"CD Ficticio","endereco":"Rua Exemplo, 100 - Teresina, PI","latitude":-5.09,"longitude":-42.8}'` → `201`.
+3. No site do Pages, cadastre 2–3 entregas fictícias, abra `/entregador` diretamente pela URL (valida o `_redirects`) e otimize a rota.
+4. Confira os registros nas tabelas do Neon.
+
+### Falhas comuns
+
+- **404 ao abrir `/entregas` direto:** `_redirects` não chegou ao `dist` — confirme root `apps/frontend` e output `dist`.
+- **Chamadas à API dão 404:** `VITE_API_URL` sem `/api/v1` no fim; corrija e refaça o deploy do Pages.
+- **Erro de CORS no navegador:** `CORS_ORIGINS` diferente da URL exata do site (inclua `https://`, sem barra final; aceita lista por vírgula ou JSON).
+- **`relation ... does not exist`:** migração não rodou — veja o log do deploy no Render; `alembic upgrade head` precisa executar antes do uvicorn.
+- **`table already exists` no `alembic upgrade`:** o banco foi criado por `create_all` — rode `alembic stamp 001_initial` e repita o upgrade.
+- **Falha/timeout ao conectar no Neon:** falta `?ssl=require`; o plano gratuito do Neon também hiberna — a primeira requisição pode demorar (`pool_pre_ping` já está ativo).
+- **`The asyncio extension requires an async driver`:** `DATABASE_URL` sem `+asyncpg` — use `postgresql+asyncpg://...`.
+
+### Segurança
+
+- **A API ainda não tem autenticação nem autorização** — qualquer pessoa com a URL pode ler e alterar dados. Publique apenas para demonstração/piloto com dados fictícios até implementar auth.
+- Nunca commite `.env`, credenciais ou connection strings; as variáveis ficam nos dashboards das plataformas.
+
+### Checklist manual (responsável pelas contas)
+
+- [ ] Neon: criar projeto/database e copiar a connection string
+- [ ] Render: criar Blueprint (ou Web Service Docker) e preencher `DATABASE_URL`, `CORS_ORIGINS` e `ORS_API_KEY` (opcional)
+- [ ] Render: anotar a URL pública `https://<servico>.onrender.com`
+- [ ] Cloudflare Pages: criar o projeto (root `apps/frontend`, build `npm run build`, output `dist`, `NODE_VERSION=22`) com `VITE_USE_MOCK=false` e `VITE_API_URL=<url-do-render>/api/v1`
+- [ ] Voltar ao Render e ajustar `CORS_ORIGINS` com a URL final do Pages
+- [ ] Executar o teste ponta a ponta acima
+
 ## Testes e verificação
 
 | Componente | Comando |

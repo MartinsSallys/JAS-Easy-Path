@@ -142,7 +142,7 @@ class Parada(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     rota_id: Mapped[int] = mapped_column(
-        ForeignKey("rotas.id"), nullable=False, index=True
+        ForeignKey("rotas.id", ondelete="CASCADE"), nullable=False, index=True
     )
     entrega_id: Mapped[int | None] = mapped_column(
         ForeignKey("entregas.id"), nullable=True, index=True
