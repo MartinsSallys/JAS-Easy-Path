@@ -568,3 +568,56 @@ async def test_retomar_rota_vazia_preserva_pendente_sem_vinculo_se_otimizacao_fa
     persisted_nova = await client.get(f"{API}/entregas/{nova_id}")
     assert persisted_nova.json()["status"] == "PENDENTE"
     assert persisted_nova.json()["rota_id"] is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("baixa_status", ["ENTREGUE", "FALHA"])
+async def test_excluir_rota_preserva_baixas_e_cancelamentos(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch, baixa_status: str
+) -> None:
+    """Issue #39: excluir a rota não pode reverter ENTREGUE, FALHA ou
+    CANCELADA para PENDENTE — isso recolocaria no planejamento pedidos
+    já concluídos. Apenas status operacionais voltam a PENDENTE."""
+    _instalar_matriz(monkeypatch, StubMatrixProvider(DURACAO_MIN, ORDEM_LOCAIS))
+    seed = await _seed(client, _cenario_padrao())
+    await _otimizar(client, seed["rota_id"])
+
+    entregue_id = seed["entrega_ids"]["A"]
+    cancelada_id = seed["entrega_ids"]["B"]
+    pendente_id = seed["entrega_ids"]["C"]
+
+    baixa = await client.put(
+        f"{API}/entregas/{entregue_id}", json={"status": baixa_status}
+    )
+    assert baixa.status_code == HTTP_OK
+    cancelar = await client.delete(f"{API}/entregas/{cancelada_id}")
+    assert cancelar.status_code == status.HTTP_204_NO_CONTENT
+    em_rota = await client.put(
+        f"{API}/entregas/{pendente_id}", json={"status": "EM_ROTA"}
+    )
+    assert em_rota.status_code == HTTP_OK
+
+    excluir = await client.delete(f"{API}/rotas/{seed['rota_id']}")
+    assert excluir.status_code == status.HTTP_204_NO_CONTENT
+
+    entregue = (await client.get(f"{API}/entregas/{entregue_id}")).json()
+    assert entregue["status"] == baixa_status
+    assert entregue["rota_id"] is None
+    assert entregue["parada_ordem"] is None
+
+    cancelada = (await client.get(f"{API}/entregas/{cancelada_id}")).json()
+    assert cancelada["status"] == "CANCELADA"
+    assert cancelada["rota_id"] is None
+
+    em_rota_depois = (await client.get(f"{API}/entregas/{pendente_id}")).json()
+    assert em_rota_depois["status"] == "PENDENTE"
+    assert em_rota_depois["status_anterior"] == "EM_ROTA"
+    assert em_rota_depois["rota_id"] is None
+
+
+@pytest.mark.asyncio
+async def test_excluir_rota_inexistente_retorna_404(
+    client: AsyncClient,
+) -> None:
+    response = await client.delete(f"{API}/rotas/999999")
+    assert response.status_code == HTTP_NOT_FOUND

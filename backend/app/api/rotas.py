@@ -67,6 +67,16 @@ a entrega não vai ao solver nem volta a ATRIBUIDA. Para reotimizar uma entrega
 em estado operacional, retorne-a explicitamente a PENDENTE via PUT /entregas.
 """
 
+STATUS_PRESERVADOS_EXCLUSAO_ROTA = frozenset(
+    {EntregaStatus.ENTREGUE, EntregaStatus.FALHA, EntregaStatus.CANCELADA}
+)
+"""Baixas que sobrevivem à exclusão da rota (issue #39).
+
+EM_ROTA volta a PENDENTE: a rota deixou de existir, então a saída para
+entrega perde o sentido. ENTREGUE, FALHA e CANCELADA são histórico do
+pedido e não podem ser revertidos pela exclusão.
+"""
+
 
 def _hhmm(value: time | None) -> str | None:
     return value.strftime("%H:%M") if value is not None else None
@@ -378,7 +388,12 @@ async def delete_rota(
     for entrega in entregas.scalars().all():
         entrega.rota_id = None
         entrega.parada_ordem = None
-        entrega.status = EntregaStatus.PENDENTE
+        # Baixas e cancelamentos são histórico (issue #39): excluir a rota
+        # não pode reverter ENTREGUE, FALHA ou CANCELADA para PENDENTE —
+        # isso recolocaria no planejamento pedidos já concluídos.
+        if entrega.status not in STATUS_PRESERVADOS_EXCLUSAO_ROTA:
+            entrega.status_anterior = entrega.status
+            entrega.status = EntregaStatus.PENDENTE
 
     await session.delete(rota)
     await session.commit()
