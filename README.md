@@ -21,12 +21,15 @@ O JAS - Easy Path organiza as entregas do dia e sugere uma sequência de paradas
 
 ## Estado atual
 
-O MVP está funcional e em desenvolvimento ativo. O repositório é um monorepo com quatro partes:
+O MVP está funcional e em desenvolvimento ativo. O repositório é um monorepo com cinco partes:
 
 - **`route_engine/`** — motor de otimização em Python com Google OR-Tools. Valida o problema (CVRP com janelas de entrega e capacidade) e devolve a sequência de paradas por veículo.
 - **`backend/`** — API FastAPI (Python 3.11+). Cadastro, edição e exclusão de entregas, depósitos, veículos e rotas; geocodificação via Nominatim; otimização delegada ao `route_engine`. Persistência em PostgreSQL (asyncpg + Alembic); os testes rodam em SQLite.
-- **`apps/frontend/`** — aplicação React + Vite. Telas de entregas (cadastro manual, edição, exclusão, importação CSV), rota no mapa (Leaflet), visão do entregador e dashboard de KPIs.
-- **`docs/`** — `api.md` (contrato entre frontend e backend) e `arquitetura-mvp.md` (decisões do MVP).
+- **`apps/frontend/`** — aplicação React + Vite. Telas de entregas (cadastro manual, edição, exclusão, importação CSV), rota no mapa (Leaflet), visão do entregador, histórico de entregas canceladas e dashboard de KPIs.
+- **`scripts/`** — utilitários executados a partir da raiz: `seed_demo.py` (semeia dados de demonstração via API) e `validacao_piloto.py` (simula operações piloto e registra métricas).
+- **`docs/`** — `api.md` (contrato entre frontend e backend), `arquitetura-mvp.md` (decisões do MVP) e `validacao-piloto.md` + `validacao-piloto-resultados.json` (validação da proposta junto a operações piloto).
+
+O fluxo de contribuição está descrito em `contributing.md`.
 
 Os arquivos `index.html` e `app.html` na raiz são a apresentação interna do Hack Brasil, não a aplicação — basta abri-los no navegador para visualizá-los.
 
