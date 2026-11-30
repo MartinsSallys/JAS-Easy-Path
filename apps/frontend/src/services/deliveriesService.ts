@@ -16,11 +16,13 @@ import { isDeliveryEditable } from "@/utils/delivery";
 import { mockDeliveriesService } from "./mock/mockDeliveries";
 import { formatPedidoConflitos } from "./pedidoConflitos";
 
+const DESFECHOS_ENTREGA = new Set(["ENTREGUE", "FALHA", "CANCELADA"]);
+
 /** O "contrato" que o resto do app usa. Mock e API real cumprem o MESMO contrato. */
 export interface DeliveriesService {
   list(): Promise<Delivery[]>;
-  /** Entregas CANCELADA: ficam fora das listas operacionais, mas continuam consultáveis no histórico. */
-  listCanceled(): Promise<Delivery[]>;
+  /** Entregas com desfecho registrado (ENTREGUE, FALHA, CANCELADA) — consultáveis no histórico. */
+  listFinished(): Promise<Delivery[]>;
   create(input: NewDelivery): Promise<Delivery>;
   createMany(inputs: NewDelivery[]): Promise<Delivery[]>;
   update(id: string, input: NewDelivery): Promise<Delivery>;
@@ -75,9 +77,14 @@ export const httpDeliveriesService: DeliveriesService = {
     return dtos.filter((d) => d.status !== "CANCELADA").map(toDeliveryFromBackend);
   },
 
-  async listCanceled() {
-    const dtos = await http<BackendEntregaResponseDTO[]>("/entregas?status=CANCELADA&limit=500");
-    return dtos.map(toDeliveryFromBackend);
+  async listFinished() {
+    const dtos = await http<BackendEntregaResponseDTO[]>("/entregas?limit=500");
+    // Todo desfecho registrado vai para o histórico (issue #32): com a rota
+    // encerrada fora da operação, entregue, falha e cancelada continuam
+    // consultáveis — pendências ainda seguem visíveis na tela de Entregas.
+    return dtos
+      .filter((d) => DESFECHOS_ENTREGA.has(d.status))
+      .map(toDeliveryFromBackend);
   },
 
 async create(input) {

@@ -238,25 +238,36 @@ describe("httpDeliveriesService — contrato de escrita em /entregas/{id}", () =
     expect(updated.customerName).toBe("Ana Paula");
   });
 
-  it("lista entregas canceladas via GET /entregas?status=CANCELADA", async () => {
-    const cancelada: BackendEntregaResponseDTO = {
-      ...mockBackendEntrega,
-      status: "CANCELADA",
-      status_anterior: "FALHA",
-      observacoes: '\n[JAS_META]:{"c":"Ana Paula","r":"customer_absent"}',
-    };
+  it("lista todo desfecho no histórico — ENTREGUE, FALHA e CANCELADA", async () => {
+    const entregas: BackendEntregaResponseDTO[] = [
+      { ...mockBackendEntrega, id: 1, status: "ENTREGUE" },
+      {
+        ...mockBackendEntrega,
+        id: 2,
+        pedido_id: "#1002",
+        status: "FALHA",
+        observacoes: '\n[JAS_META]:{"c":"Ana Paula","r":"customer_absent"}',
+      },
+      {
+        ...mockBackendEntrega,
+        id: 3,
+        pedido_id: "#1003",
+        status: "CANCELADA",
+        status_anterior: "FALHA",
+        observacoes: '\n[JAS_META]:{"c":"Ana Paula","r":"customer_absent"}',
+      },
+      { ...mockBackendEntrega, id: 4, pedido_id: "#1004", status: "PENDENTE" },
+    ];
     const fetchMock = vi
       .spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(jsonResponse([cancelada]));
+      .mockResolvedValueOnce(jsonResponse(entregas));
 
-    const canceled = await httpDeliveriesService.listCanceled();
+    const finished = await httpDeliveriesService.listFinished();
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(String(fetchMock.mock.calls[0][0])).toContain("/entregas?status=CANCELADA");
-    expect(canceled).toHaveLength(1);
-    expect(canceled[0].status).toBe("canceled");
-    expect(canceled[0].previousStatus).toBe("issue");
-    expect(canceled[0].issueReason).toBe("customer_absent");
+    expect(finished.map((d) => d.status)).toEqual(["completed", "issue", "canceled"]);
+    expect(finished[2].previousStatus).toBe("issue");
+    expect(finished[2].issueReason).toBe("customer_absent");
   });
 
   it("atualiza status para ENTREGUE via PUT /entregas/{id}", async () => {

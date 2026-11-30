@@ -71,11 +71,13 @@ export const mockDeliveriesService: DeliveriesService = {
       .map((d) => ({ ...d, routeId: routeIdOf(d.id, db) }));
   },
 
-  async listCanceled() {
+  async listFinished() {
     await wait();
     const db = loadDb();
+    // Mesma regra da API real: todo desfecho (concluída, pendência ou
+    // cancelada) é consultável no histórico.
     return db.deliveries
-      .filter((d) => d.status === "canceled")
+      .filter((d) => ["completed", "issue", "canceled"].includes(d.status))
       .map((d) => ({ ...d, routeId: routeIdOf(d.id, db) }));
   },
 

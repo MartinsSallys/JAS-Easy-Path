@@ -199,7 +199,20 @@ describe("mockDeliveriesService.remove — regra de exclusão por vínculo", () 
 
     // Sai da lista operacional, mas continua no histórico — como na API real.
     expect(await mockDeliveriesService.list()).toHaveLength(0);
-    expect(await mockDeliveriesService.listCanceled()).toHaveLength(1);
+    expect(await mockDeliveriesService.listFinished()).toHaveLength(1);
+  });
+
+  it("lista no histórico todos os desfechos — concluída, pendência e cancelada", async () => {
+    seedDb([
+      { ...baseDelivery, id: "del-1", status: "completed" },
+      { ...baseDelivery, id: "del-2", status: "issue" },
+      { ...baseDelivery, id: "del-3", status: "canceled" },
+      { ...baseDelivery, id: "del-4", status: "waiting_departure" },
+    ]);
+
+    const finished = await mockDeliveriesService.listFinished();
+
+    expect(finished.map((d) => d.status)).toEqual(["completed", "issue", "canceled"]);
   });
 
   it("cancela entrega vinculada e tira a parada da rota", async () => {
