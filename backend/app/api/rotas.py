@@ -169,6 +169,56 @@ async def update_rota(
     return rota
 
 
+async def _vincular_entregas_em_rota_vazia(
+    session: AsyncSession,
+    rota: Rota,
+    entrega_ids: list[int],
+) -> None:
+    """Vincula novas entregas em rota sem paradas ativas antes do solver."""
+    entregas_ativas = [
+        e
+        for e in rota.entregas
+        if e.status
+        in (EntregaStatus.PENDENTE, EntregaStatus.ATRIBUIDA, EntregaStatus.EM_ROTA)
+    ]
+    if entregas_ativas:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Rota já possui entregas ativas vinculadas; não é permitido "
+                "substituir paradas via entrega_ids"
+            ),
+        )
+
+    ids_unicos = list(dict.fromkeys(entrega_ids))
+    if not ids_unicos:
+        return
+
+    res_novas = await session.execute(
+        select(Entrega).where(Entrega.id.in_(ids_unicos))
+    )
+    novas_entregas = list(res_novas.scalars().all())
+    if len(novas_entregas) != len(ids_unicos):
+        raise HTTPException(
+            status_code=404, detail="Uma ou mais entregas não encontradas"
+        )
+    for nova in novas_entregas:
+        if nova.status not in STATUS_ELEGIVEIS_OTIMIZACAO:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Entrega {nova.id} não está elegível para otimização",
+            )
+        if nova.rota_id is not None and nova.rota_id != rota.id:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Entrega {nova.id} já está vinculada a outra rota",
+            )
+        nova.rota_id = rota.id
+        nova.status = EntregaStatus.ATRIBUIDA
+        if nova not in rota.entregas:
+            rota.entregas.append(nova)
+
+
 @router.post("/{rota_id}/otimizar", response_model=RotaWithParadasResponse)
 async def otimizar_rota(
     rota_id: int,
@@ -188,6 +238,9 @@ async def otimizar_rota(
     rota = result.scalar_one_or_none()
     if not rota:
         raise HTTPException(status_code=404, detail="Rota não encontrada")
+
+    if optimize_req.entrega_ids is not None:
+        await _vincular_entregas_em_rota_vazia(session, rota, optimize_req.entrega_ids)
 
     if not rota.entregas:
         raise HTTPException(

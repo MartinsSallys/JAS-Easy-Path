@@ -13,6 +13,7 @@ from datetime import date
 
 import httpx
 import pytest
+from fastapi import status
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import (
@@ -491,3 +492,79 @@ async def test_otimizar_time_limit_abaixo_do_minimo_retorna_422(
     )
 
     assert response.status_code == HTTP_UNPROCESSABLE
+
+
+@pytest.mark.asyncio
+async def test_retomar_rota_vazia_com_nova_entrega_vincula_e_otimiza(
+    client: AsyncClient,
+) -> None:
+    """Issue #40: após cancelar a única parada da rota, cadastrar pedido novo e
+    otimizar com entrega_ids vincula a entrega à mesma rota e cria a parada."""
+    seed = await _seed(client, [_entrega("A", LOCAL_A)])
+    rota_id = seed["rota_id"]
+    entrega_antiga_id = seed["entrega_ids"]["A"]
+
+    opt1 = await _otimizar(client, rota_id)
+    assert opt1.status_code == HTTP_OK
+
+    # Esvazia a rota cancelando a única parada
+    del_resp = await client.delete(f"{API}/entregas/{entrega_antiga_id}")
+    assert del_resp.status_code == status.HTTP_204_NO_CONTENT
+
+    # Cadastra novo pedido pendente (sem vínculo)
+    nova_resp = await client.post(f"{API}/entregas", json=_entrega("B", LOCAL_B))
+    assert nova_resp.status_code == status.HTTP_201_CREATED
+    nova_id = nova_resp.json()["id"]
+    assert nova_resp.json()["rota_id"] is None
+
+    # Retoma a mesma rota passando entrega_ids
+    opt2 = await client.post(
+        f"{API}/rotas/{rota_id}/otimizar",
+        json={"time_limit_seconds": 5, "entrega_ids": [nova_id]},
+    )
+    assert opt2.status_code == HTTP_OK
+    paradas_entrega = [p for p in opt2.json()["paradas"] if p["entrega_id"] is not None]
+    assert [p["entrega_id"] for p in paradas_entrega] == [nova_id]
+
+    persisted_nova = await client.get(f"{API}/entregas/{nova_id}")
+    assert persisted_nova.json()["rota_id"] == rota_id
+    assert persisted_nova.json()["status"] == "ATRIBUIDA"
+
+
+@pytest.mark.asyncio
+async def test_retomar_rota_vazia_preserva_pendente_sem_vinculo_se_otimizacao_falhar(
+    client: AsyncClient,
+) -> None:
+    """Issue #40: se a otimização falhar ao retomar rota vazia, a entrega nova
+    permanece PENDENTE e com rota_id=None (rollback transacional)."""
+    seed = await _seed(client, [_entrega("A", LOCAL_A)])
+    rota_id = seed["rota_id"]
+    entrega_antiga_id = seed["entrega_ids"]["A"]
+
+    opt1 = await _otimizar(client, rota_id)
+    assert opt1.status_code == HTTP_OK
+
+    del_resp = await client.delete(f"{API}/entregas/{entrega_antiga_id}")
+    assert del_resp.status_code == status.HTTP_204_NO_CONTENT
+
+    # Pedido inviável: janela antes da saída (06:00-06:10 com allow_unassigned=False)
+    inviavel = _entrega("INVL", LOCAL_B)
+    inviavel["janela_inicio"] = "06:00"
+    inviavel["janela_fim"] = "06:10"
+    nova_resp = await client.post(f"{API}/entregas", json=inviavel)
+    assert nova_resp.status_code == status.HTTP_201_CREATED
+    nova_id = nova_resp.json()["id"]
+
+    opt2 = await client.post(
+        f"{API}/rotas/{rota_id}/otimizar",
+        json={
+            "time_limit_seconds": 5,
+            "allow_unassigned": False,
+            "entrega_ids": [nova_id],
+        },
+    )
+    assert opt2.status_code == HTTP_UNPROCESSABLE
+
+    persisted_nova = await client.get(f"{API}/entregas/{nova_id}")
+    assert persisted_nova.json()["status"] == "PENDENTE"
+    assert persisted_nova.json()["rota_id"] is None

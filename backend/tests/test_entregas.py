@@ -295,6 +295,34 @@ async def test_excluir_entrega_em_operacao_rejeita(
 
 
 @pytest.mark.asyncio
+async def test_excluir_unica_entrega_da_rota_zera_distancia_e_tempo(
+    client: AsyncClient,
+) -> None:
+    """Issue #41: ao cancelar a única parada de uma rota otimizada, a rota
+    fica sem paradas e zera distância e duração antigas."""
+    entrega = await _create_entrega(client)
+    rota_id = await _vincular_entrega_a_rota(client, entrega["id"])
+
+    otimizar = await client.post(
+        f"{API}/rotas/{rota_id}/otimizar",
+        json={"time_limit_seconds": 5},
+    )
+    assert otimizar.status_code == HTTP_OK
+    assert otimizar.json()["distancia_total_km"] > 0
+    assert otimizar.json()["tempo_total_min"] > 0
+
+    delete_resp = await client.delete(f"{API}/entregas/{entrega['id']}")
+    assert delete_resp.status_code == HTTP_NO_CONTENT
+
+    rota = await client.get(f"{API}/rotas/{rota_id}")
+    assert rota.status_code == HTTP_OK
+    body = rota.json()
+    assert body["paradas"] == []
+    assert body["distancia_total_km"] == 0.0
+    assert body["tempo_total_min"] == 0
+
+
+@pytest.mark.asyncio
 async def test_excluir_entrega_com_falha_cancela_preservando_historico(
     client: AsyncClient,
 ) -> None:
