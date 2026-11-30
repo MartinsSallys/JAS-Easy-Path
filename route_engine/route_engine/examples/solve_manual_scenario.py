@@ -1,4 +1,4 @@
-"""Run and print the manual RotaCerta scenario with OR-Tools."""
+"""Run and print the manual JAS Easy Path scenario with OR-Tools."""
 
 import json
 from dataclasses import asdict
