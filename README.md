@@ -33,27 +33,6 @@ O fluxo de contribuição está descrito em `contributing.md`.
 
 Os arquivos `index.html` e `app.html` na raiz são a apresentação interna do Hack Brasil, não a aplicação — basta abri-los no navegador para visualizá-los.
 
-## Testar a demo publicada
-
-Site: **https://jas-easy-path.pages.dev**. A API fica no plano gratuito do Render, que hiberna: o primeiro acesso pode levar cerca de 1 minuto.
-
-**CSV de exemplo:** [`docs/demo/pedidos-teresina.csv`](docs/demo/pedidos-teresina.csv). No GitHub, use o botão *Download raw file* ou o [link direto](https://raw.githubusercontent.com/MartinsSallys/JAS-Easy-Path/main/docs/demo/pedidos-teresina.csv). São 5 pedidos fictícios (nomes inventados, sem telefone) em locais públicos de Teresina-PI, com demanda 1 e janela em branco, que herda o expediente 08:00–18:00.
-
-O ponto de partida já está pré-configurado no banco da demo, em Teresina: o depósito *CD Ficticio Neon*, no Centro, e uma van com capacidade para 15 pedidos. O site usa o primeiro depósito e o primeiro veículo ativos.
-
-1. **Importar:** em **Entregas**, clique em **Importar CSV** e selecione o arquivo. Na pré-visualização, as 5 linhas devem aparecer como *Pronta para importar*, com janela *Expediente*. Clique em **Importar 5 entrega(s)**.
-2. **Conferir os endereços:** a geocodificação acontece na importação. Se um endereço não for encontrado, nada é importado e a mensagem indica a linha. Depois da importação, a lista mostra TER-1001 a TER-1005 como *Aguardando saída*. O banco da demo é compartilhado e guarda pedidos de testes anteriores, então digite `TER-` na busca da lista para ver só os 5 pedidos do CSV. Ao gerar a rota, cada pedido vira um pino numerado no mapa; clique no pino ou em **Navegar ↗** para abrir o ponto no Google Maps. Os pinos devem cair em: TER-1001 Riverside Shopping (Jóquei), TER-1002 Teresina Shopping (Noivos), TER-1003 Palácio de Karnak (Centro), TER-1004 Parque Encontro dos Rios (zona Norte) e TER-1005 Estádio Albertão (zona Sul).
-3. **Gerar a rota:** em **Rota**, clique em **Gerar primeira rota**. Se só os pedidos do CSV estiverem aguardando saída, a sequência sugerida é TER-1002 → TER-1001 → TER-1004 → TER-1003 → TER-1005, com **22,2 km · 86 min** e carga 5/15 (estimativas em linha reta). A comparação com a ordem de cadastro (24,840 km × 22,204 km) está em [`docs/demo/comparacao-rota.md`](docs/demo/comparacao-rota.md) e se refere apenas a esses cinco pedidos.
-4. **Registrar entrega ou pendência:** abra **Visão do entregador** (`/entregador`). Na próxima parada, toque em **Entregue** → **Sim, entregue**. Para uma pendência, toque em **Pendência**, escolha o motivo, escreva uma observação opcional e toque em **Confirmar pendência**. O progresso no topo da tela do entregador mostra as baixas desta rota (ex.: 1/5).
-
-Observações:
-
-- **Outros endereços:** você pode cadastrar outros endereços em **Nova entrega** ou em outro CSV. A rota precisa respeitar a capacidade (até 15 pedidos, 1 pedido = 1 unidade), os horários (8 min de atendimento dentro da janela de cada pedido, saída e retorno entre 08:00 e 18:00) e os deslocamentos (estimados em linha reta a ~30 km/h). Endereços longe de Teresina ou janelas apertadas podem tornar a rota inviável; nesse caso o site mostra o erro e não gera a rota. Cadastre os pedidos antes de gerar a rota: enquanto a rota do dia tiver paradas em aberto, pedidos novos não entram nela.
-- **Totais do painel:** os totais do **Resumo do dia** e os contadores de pedidos em **Entregas** e **Rota** somam todo o banco da demo, inclusive pedidos de testes anteriores. Não os apresente como resultado deste cenário. Os números do cenário são os da rota gerada e os da comparação.
-- **Códigos únicos:** o código do pedido (coluna `pedido`) não se repete no banco. Reimportar o mesmo arquivo, ou qualquer CSV com um código já cadastrado, falha por duplicidade. Nenhuma linha é criada, e o site publicado mostra apenas *Failed to fetch* ([#49](https://github.com/MartinsSallys/JAS-Easy-Path/issues/49)). Para importar de novo, troque os códigos (ex.: `TER-2001`).
-- **Horário:** a janela em branco termina às 18:00. Depois desse horário o painel marca esses pedidos como *Atrasada*, mas a rota continua sendo planejada a partir das 08:00.
-- O banco da demo é compartilhado e não tem login: use apenas dados fictícios.
-
 ## Como rodar
 
 ### Opção 1 — Só o frontend (modo demo, sem backend)
