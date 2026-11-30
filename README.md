@@ -19,6 +19,12 @@ O JAS - Easy Path organiza as entregas do dia e sugere uma sequência de paradas
 - Compartilhamento da rota por link e abertura em aplicativo de navegação.
 - Registro de entregas e pendências, com resumo diário de distância e tempo.
 
+### Área de cobertura
+
+No momento, a aplicação atende apenas **Teresina-PI**. O depósito de partida da demonstração (`scripts/seed_demo.py`) fica no Centro de Teresina, e as rotas saem dele e voltam para ele. Os dados de exemplo (`docs/demo/pedidos-teresina.csv`) e a operação no fuso `America/Fortaleza` (UTC-3) seguem a mesma região.
+
+A restrição é operacional, não técnica: a geocodificação aceita qualquer endereço do Brasil e o app não bloqueia entregas fora de Teresina. Cadastre apenas endereços da cidade. O modo demo do frontend (`VITE_USE_MOCK=true`) ainda usa coordenadas fictícias de Salvador-BA.
+
 ## Estado atual
 
 O MVP está funcional e em desenvolvimento ativo. O repositório é um monorepo com cinco partes:
