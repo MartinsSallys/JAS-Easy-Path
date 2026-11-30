@@ -55,6 +55,8 @@ export interface Delivery {
 /** O que o usuário preenche ao cadastrar. Coordenadas e status vêm do sistema. */
 /** O que o usuário preenche ao cadastrar. Coordenadas vêm da sugestão ou da geocodificação. */
 export interface NewDelivery {
+  /** Linha original (1-based, incluindo cabeçalho) quando importado de CSV. */
+  sourceLine?: number;
   orderCode: string;
   customerName: string;
   phone: string;
