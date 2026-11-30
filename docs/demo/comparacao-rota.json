@@ -1,0 +1,239 @@
+{
+  "gerado_em": "2026-11-30T14:14:13+00:00",
+  "api_url": "https://jas-easy-path-api.onrender.com/api/v1",
+  "csv": "docs/demo/pedidos-teresina.csv",
+  "metodo": {
+    "matriz": "HaversineMatrixProvider (linha reta, metros inteiros)",
+    "duracao": "distância / 500 m por minuto (~30 km/h), mínimo de 1 minuto",
+    "solver": "RouteEngineAdapter (OR-Tools), time_limit_seconds=5",
+    "expediente": {
+      "start": "08:00",
+      "end": "18:00"
+    },
+    "atendimento_min": 8
+  },
+  "deposito": {
+    "id": 1,
+    "nome": "CD Ficticio Neon",
+    "endereco": "Rua Exemplo, 100 - Teresina, PI",
+    "latitude": -5.09,
+    "longitude": -42.8
+  },
+  "veiculo": {
+    "id": 1,
+    "placa": "TST1A23",
+    "tipo": "VAN",
+    "capacidade": 15
+  },
+  "pedidos": [
+    {
+      "linha": 2,
+      "pedido": "TER-1001",
+      "cliente": "Ana Clara Ribeiro",
+      "endereco": "Riverside Shopping, Av. Ininga, 1201 - Jóquei, Teresina - PI",
+      "janela": [
+        "08:00",
+        "18:00"
+      ],
+      "demanda": 1,
+      "geocodificacao": {
+        "latitude": -5.0785881,
+        "longitude": -42.7949879,
+        "display_name": "Riverside Shopping, 1201, Avenida Ininga, Jóquei, Teresina, Piauí, Região Nordeste, 64048-110, Brasil",
+        "cidade": "Teresina",
+        "estado": "Piauí",
+        "cidade_reverso": "Teresina",
+        "estado_reverso": "Piauí",
+        "na_cidade_esperada": true
+      }
+    },
+    {
+      "linha": 3,
+      "pedido": "TER-1002",
+      "cliente": "Bruno Sales",
+      "endereco": "Teresina Shopping, Av. Raul Lopes, 1000 - Noivos, Teresina - PI",
+      "janela": [
+        "08:00",
+        "18:00"
+      ],
+      "demanda": 1,
+      "geocodificacao": {
+        "latitude": -5.0848208,
+        "longitude": -42.7897095,
+        "display_name": "Teresina Shopping, 1000, Avenida Raul Lopes, Noivos, Teresina, Piauí, Região Nordeste, 64046-902, Brasil",
+        "cidade": "Teresina",
+        "estado": "Piauí",
+        "cidade_reverso": "Teresina",
+        "estado_reverso": "Piauí",
+        "na_cidade_esperada": true
+      }
+    },
+    {
+      "linha": 4,
+      "pedido": "TER-1003",
+      "cliente": "Camila Duarte",
+      "endereco": "Palácio de Karnak, Av. Antonino Freire, 1450 - Centro, Teresina - PI",
+      "janela": [
+        "08:00",
+        "18:00"
+      ],
+      "demanda": 1,
+      "geocodificacao": {
+        "latitude": -5.0912447,
+        "longitude": -42.8115112,
+        "display_name": "Palácio de Karnak, 1450, Avenida Antonino Freire, Centro Sul, Centro, Teresina, Piauí, Região Nordeste, 64001-040, Brasil",
+        "cidade": "Teresina",
+        "estado": "Piauí",
+        "cidade_reverso": "Teresina",
+        "estado_reverso": "Piauí",
+        "na_cidade_esperada": true
+      }
+    },
+    {
+      "linha": 5,
+      "pedido": "TER-1004",
+      "cliente": "Diego Fontenele",
+      "endereco": "Parque Encontro dos Rios, Teresina - PI",
+      "janela": [
+        "08:00",
+        "18:00"
+      ],
+      "demanda": 1,
+      "geocodificacao": {
+        "latitude": -5.036597,
+        "longitude": -42.8390927,
+        "display_name": "Parque Ambiental Encontro dos Rios, Olarias, Teresina, Piauí, Região Nordeste, Brasil",
+        "cidade": "Teresina",
+        "estado": "Piauí",
+        "cidade_reverso": "Teresina",
+        "estado_reverso": "Piauí",
+        "na_cidade_esperada": true
+      }
+    },
+    {
+      "linha": 6,
+      "pedido": "TER-1005",
+      "cliente": "Elisa Mourão",
+      "endereco": "Estádio Albertão - Redenção, Teresina - PI",
+      "janela": [
+        "08:00",
+        "18:00"
+      ],
+      "demanda": 1,
+      "geocodificacao": {
+        "latitude": -5.1161379,
+        "longitude": -42.792872,
+        "display_name": "Estádio Governador Alberto Tavares Silva - Albertão, Rua Cinco, Vila Menino Deus, Redenção, Teresina, Piauí, Região Nordeste, 64017-650, Brasil",
+        "cidade": "Teresina",
+        "estado": "Piauí",
+        "cidade_reverso": "Teresina",
+        "estado_reverso": "Piauí",
+        "na_cidade_esperada": true
+      }
+    }
+  ],
+  "ordem_cadastro": {
+    "sequencia": [
+      "Depósito",
+      "TER-1001",
+      "TER-1002",
+      "TER-1003",
+      "TER-1004",
+      "TER-1005",
+      "Depósito"
+    ],
+    "distancia_km": 24.84,
+    "conferencia": {
+      "viavel": true,
+      "violacoes": [],
+      "carga_total": 5,
+      "capacidade": 15,
+      "saida": "08:00",
+      "retorno": "09:30",
+      "paradas": [
+        {
+          "pedido": "TER-1001",
+          "inicio": "08:03",
+          "fim": "08:11"
+        },
+        {
+          "pedido": "TER-1002",
+          "inicio": "08:13",
+          "fim": "08:21"
+        },
+        {
+          "pedido": "TER-1003",
+          "inicio": "08:26",
+          "fim": "08:34"
+        },
+        {
+          "pedido": "TER-1004",
+          "inicio": "08:48",
+          "fim": "08:56"
+        },
+        {
+          "pedido": "TER-1005",
+          "inicio": "09:16",
+          "fim": "09:24"
+        }
+      ]
+    }
+  },
+  "ordem_solver": {
+    "sequencia": [
+      "Depósito",
+      "TER-1002",
+      "TER-1001",
+      "TER-1004",
+      "TER-1003",
+      "TER-1005",
+      "Depósito"
+    ],
+    "distancia_km": 22.204,
+    "duracao_total_min": 86,
+    "conferencia": {
+      "viavel": true,
+      "violacoes": [],
+      "carga_total": 5,
+      "capacidade": 15,
+      "saida": "08:00",
+      "retorno": "09:26",
+      "paradas": [
+        {
+          "pedido": "TER-1002",
+          "inicio": "08:03",
+          "fim": "08:11"
+        },
+        {
+          "pedido": "TER-1001",
+          "inicio": "08:13",
+          "fim": "08:21"
+        },
+        {
+          "pedido": "TER-1004",
+          "inicio": "08:35",
+          "fim": "08:43"
+        },
+        {
+          "pedido": "TER-1003",
+          "inicio": "08:57",
+          "fim": "09:05"
+        },
+        {
+          "pedido": "TER-1005",
+          "inicio": "09:12",
+          "fim": "09:20"
+        }
+      ]
+    }
+  },
+  "diferenca_km": 2.636,
+  "reducao_percentual": 10.6,
+  "todas_as_ordens": {
+    "quantidade": 120,
+    "menor_km": 22.204,
+    "maior_km": 27.851,
+    "solver_e_a_menor": true,
+    "ordens_mais_curtas_que_cadastro": 60
+  }
+}
