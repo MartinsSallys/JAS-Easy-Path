@@ -62,7 +62,18 @@ export const mockDeliveriesService: DeliveriesService = {
   async list() {
     await wait();
     const db = loadDb();
-    return db.deliveries.map((d) => ({ ...d, routeId: routeIdOf(d.id, db) }));
+    // Entregas canceladas ficam fora das listas operacionais, como na API real.
+    return db.deliveries
+      .filter((d) => d.status !== "canceled")
+      .map((d) => ({ ...d, routeId: routeIdOf(d.id, db) }));
+  },
+
+  async listCanceled() {
+    await wait();
+    const db = loadDb();
+    return db.deliveries
+      .filter((d) => d.status === "canceled")
+      .map((d) => ({ ...d, routeId: routeIdOf(d.id, db) }));
   },
 
   async create(input) {
@@ -128,20 +139,36 @@ export const mockDeliveriesService: DeliveriesService = {
     await wait();
     const db = loadDb();
     const target = db.deliveries.find((d) => d.id === id);
-    // Mesma regra do DELETE /entregas/{id}: estados operacionais são
-    // histórico. Entrega vinculada pode ser removida — a parada sai da rota.
-    if (
-      target?.status === "in_progress" ||
-      target?.status === "completed" ||
-      target?.status === "issue"
-    ) {
+    // Mesma regra do DELETE /entregas/{id} (issue #32): só estados
+    // operacionais em curso são bloqueados. Entrega com pendência pode
+    // ser cancelada — vira "canceled" preservando o motivo e o status
+    // anterior, e continua consultável no histórico, como na API real.
+    if (target?.status === "in_progress" || target?.status === "completed") {
       throw new Error(
-        "Entrega em andamento, concluída ou com pendência não pode ser excluída — faz parte do histórico da rota.",
+        "Entrega em andamento ou concluída não pode ser excluída — faz parte do histórico da rota.",
       );
     }
     saveDb(
       recalcRoute({
-        deliveries: db.deliveries.filter((d) => d.id !== id),
+        deliveries: db.deliveries.map((d) =>
+          d.id === id
+            ? {
+                ...d,
+                previousStatus: d.status,
+                status: "canceled",
+                history: [
+                  ...d.history,
+                  {
+                    at: currentHHmm(),
+                    text:
+                      d.status === "issue"
+                        ? "Cancelada após pendência registrada"
+                        : "Entrega cancelada",
+                  },
+                ],
+              }
+            : d,
+        ),
         route: removeStopFromVehicles(db.route, id),
       }),
     );

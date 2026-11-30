@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import {
+  History,
   LayoutDashboard,
   MapPinned,
   Menu,
@@ -16,6 +17,7 @@ const links = [
   { to: "/", label: "Resumo do dia", icon: LayoutDashboard, end: true },
   { to: "/entregas", label: "Entregas", icon: PackageSearch, end: false },
   { to: "/rota", label: "Rota", icon: MapPinned, end: false },
+  { to: "/historico", label: "Histórico", icon: History, end: false },
 ];
 
 export function AdminLayout() {
