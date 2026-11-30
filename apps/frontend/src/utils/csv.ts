@@ -68,7 +68,9 @@ export function parseDeliveriesCsv(text: string): CsvParseResult {
   }
 
   const rows: CsvRow[] = parsed.data.map((raw, index) => {
+    const line = index + 2;
     const delivery: NewDelivery = {
+      sourceLine: line,
       orderCode: (raw.pedido ?? "").trim(),
       customerName: (raw.cliente ?? "").trim(),
       phone: (raw.telefone ?? "").trim(),
@@ -84,7 +86,7 @@ export function parseDeliveriesCsv(text: string): CsvParseResult {
       ...Object.values(validateNewDelivery(delivery)),
     ];
 
-    return { line: index + 2, delivery, errors: rowErrors };
+    return { line, delivery, errors: rowErrors };
   });
 
   const fileError =

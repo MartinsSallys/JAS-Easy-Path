@@ -109,9 +109,10 @@ async create(input) {
     const payloads = inputs.map((input, idx) => {
       const best = geoList[idx]?.results[0];
       if (!best) {
+        const lineNumber = input.sourceLine ?? idx + 2;
         throw new HttpError(
           422,
-          `Endereço não encontrado na linha ${idx + 1}: "${input.address}".`,
+          `Endereço não encontrado na linha ${lineNumber}: "${input.address}".`,
         );
       }
       return toBackendEntregaCreateDTO(

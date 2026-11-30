@@ -272,4 +272,39 @@ describe("httpDeliveriesService — contrato de escrita em /entregas/{id}", () =
     expect(putBody.status).toBe("ENTREGUE");
     expect(updated.status).toBe("completed");
   });
+
+  it("aponta a linha real do arquivo CSV (incluindo cabeçalho) quando o endereço não é localizado (issue #42)", async () => {
+    const emptyGeo: BackendGeocodeResponseDTO = {
+      results: [],
+      ambiguous: false,
+    };
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(jsonResponse([emptyGeo]));
+
+    await expect(
+      httpDeliveriesService.createMany([
+        {
+          ...baseInput,
+          address: "Rua Inexistente, 999",
+        },
+      ]),
+    ).rejects.toThrow('Endereço não encontrado na linha 2: "Rua Inexistente, 999".');
+  });
+
+  it("preserva sourceLine do CSV mesmo quando linhas anteriores com erro foram filtradas (issue #42)", async () => {
+    const emptyGeo: BackendGeocodeResponseDTO = {
+      results: [],
+      ambiguous: false,
+    };
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(jsonResponse([emptyGeo]));
+
+    await expect(
+      httpDeliveriesService.createMany([
+        {
+          ...baseInput,
+          sourceLine: 3,
+          address: "Endereço Inválido Linha 3",
+        },
+      ]),
+    ).rejects.toThrow('Endereço não encontrado na linha 3: "Endereço Inválido Linha 3".');
+  });
 });
