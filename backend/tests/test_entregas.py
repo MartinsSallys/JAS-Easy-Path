@@ -109,6 +109,41 @@ async def _vincular_entrega_a_rota(
     return rota.json()["id"]
 
 
+async def _vincular_entrega_a_rota_multiplas(
+    client: AsyncClient, entrega_ids: list[int]
+) -> int:
+    """Igual a _vincular_entrega_a_rota, mas aceita várias entregas."""
+    deposito = await client.post(
+        f"{API}/depositos",
+        json={
+            "nome": "CD Central",
+            "endereco": "Av. Depot, 100",
+            "latitude": -23.5617,
+            "longitude": -46.6560,
+        },
+    )
+    assert deposito.status_code == HTTP_CREATED
+
+    veiculo = await client.post(
+        f"{API}/veiculos",
+        json={"placa": "ABC1234", "capacidade": 20, "tipo": "CAMINHAO"},
+    )
+    assert veiculo.status_code == HTTP_CREATED
+
+    rota = await client.post(
+        f"{API}/rotas",
+        json={
+            "nome": "Rota Teste",
+            "data": date.today().isoformat(),
+            "deposito_id": deposito.json()["id"],
+            "veiculo_id": veiculo.json()["id"],
+            "entrega_ids": entrega_ids,
+        },
+    )
+    assert rota.status_code == HTTP_CREATED
+    return rota.json()["id"]
+
+
 @pytest.mark.asyncio
 async def test_criar_entrega_sem_janela(client: AsyncClient) -> None:
     """Janela totalmente ausente é válida: a entrega herda o expediente."""
@@ -587,3 +622,71 @@ async def test_pedido_cancelado_continua_conflitando(
 
     assert response.status_code == HTTP_CONFLICT
     assert response.json()["detail"]["conflitos"][0]["motivo"] == "ja_cadastrado"
+
+
+@pytest.mark.asyncio
+async def test_rota_finaliza_quando_ultima_entrega_ativa_e_entregue(
+    client: AsyncClient,
+) -> None:
+    """Ao encerrar a última entrega ativa da rota, ela vira CONCLUIDA e sai
+    da visualização — o painel e o entregador voltam ao standby."""
+    e1 = await _create_entrega(client, pedido_id="F-1")
+    e2 = await _create_entrega(client, pedido_id="F-2")
+    rota_id = await _vincular_entrega_a_rota_multiplas(client, [e1["id"], e2["id"]])
+    otimizar = await client.post(
+        f"{API}/rotas/{rota_id}/otimizar",
+        json={"time_limit_seconds": OPTIMIZE_TIME_LIMIT},
+    )
+    assert otimizar.status_code == HTTP_OK
+
+    # Primeira entrega concluída: a rota segue em curso.
+    await client.put(f"{API}/entregas/{e1['id']}", json={"status": "ENTREGUE"})
+    rota = (await client.get(f"{API}/rotas/{rota_id}")).json()
+    assert rota["status"] == "OTIMIZADA"
+
+    # Última entrega ativa encerrada: a rota finaliza.
+    await client.put(f"{API}/entregas/{e2['id']}", json={"status": "ENTREGUE"})
+    rota = (await client.get(f"{API}/rotas/{rota_id}")).json()
+    assert rota["status"] == "CONCLUIDA"
+
+
+@pytest.mark.asyncio
+async def test_entrega_com_falha_tambem_finaliza_rota(
+    client: AsyncClient,
+) -> None:
+    """FALHA também encerra a parada: se era a última ativa, a rota finaliza."""
+    e1 = await _create_entrega(client, pedido_id="F-3")
+    rota_id = await _vincular_entrega_a_rota_multiplas(client, [e1["id"]])
+    otimizar = await client.post(
+        f"{API}/rotas/{rota_id}/otimizar",
+        json={"time_limit_seconds": OPTIMIZE_TIME_LIMIT},
+    )
+    assert otimizar.status_code == HTTP_OK
+
+    await client.put(f"{API}/entregas/{e1['id']}", json={"status": "FALHA"})
+
+    rota = (await client.get(f"{API}/rotas/{rota_id}")).json()
+    assert rota["status"] == "CONCLUIDA"
+
+
+@pytest.mark.asyncio
+async def test_cancelar_ultima_entrega_ativa_finaliza_rota(
+    client: AsyncClient,
+) -> None:
+    """Cancelar a última entrega ativa (demais já encerradas) também
+    finaliza a rota — diferente de esvaziar a rota, que volta a RASCUNHO."""
+    e1 = await _create_entrega(client, pedido_id="F-4")
+    e2 = await _create_entrega(client, pedido_id="F-5")
+    rota_id = await _vincular_entrega_a_rota_multiplas(client, [e1["id"], e2["id"]])
+    otimizar = await client.post(
+        f"{API}/rotas/{rota_id}/otimizar",
+        json={"time_limit_seconds": OPTIMIZE_TIME_LIMIT},
+    )
+    assert otimizar.status_code == HTTP_OK
+
+    await client.put(f"{API}/entregas/{e1['id']}", json={"status": "ENTREGUE"})
+    delete = await client.delete(f"{API}/entregas/{e2['id']}")
+    assert delete.status_code == HTTP_NO_CONTENT
+
+    rota = (await client.get(f"{API}/rotas/{rota_id}")).json()
+    assert rota["status"] == "CONCLUIDA"

@@ -23,6 +23,12 @@ const OPTIMIZE_PAYLOAD = {
   allow_unassigned: false,
 } as const;
 
+// Rota encerrada (CONCLUIDA ou CANCELADA) sai da visualização: a página Rota
+// e a área do entregador voltam ao standby "sem rota" — o backend marca a
+// rota CONCLUIDA quando a última entrega ativa é encerrada.
+const isRotaEncerrada = (status: string) =>
+  status === "CANCELADA" || status === "CONCLUIDA";
+
 function todayIsoDate(): string {
   const now = new Date();
   const y = now.getFullYear();
@@ -57,7 +63,7 @@ export const httpRoutesService: RoutesService = {
   async get() {
     const today = todayIsoDate();
     const rotas = await http<BackendRotaResponseDTO[]>(`/rotas?data=${today}`);
-    const activeRota = rotas.find((r) => r.status !== "CANCELADA");
+    const activeRota = rotas.find((r) => !isRotaEncerrada(r.status));
     if (!activeRota) {
       return null;
     }
@@ -94,7 +100,7 @@ export const httpRoutesService: RoutesService = {
       );
     }
 
-    const rotaAtiva = rotasHoje.find((r) => r.status !== "CANCELADA") ?? null;
+    const rotaAtiva = rotasHoje.find((r) => !isRotaEncerrada(r.status)) ?? null;
 
     // Proteção global contra transferência entre rotas (independentemente da data):
     // Se alguma entrega elegível já estiver vinculada a outra rota (ex.: rota de ontem ou

@@ -60,6 +60,36 @@ async def _pedidos_ja_cadastrados(session: AsyncSession, pedido_ids: set[str]) -
     return set(result.scalars().all())
 
 
+async def _finalizar_rota_se_encerrada(session: AsyncSession, rota_id: int) -> None:
+    """Marca a rota como CONCLUIDA quando não resta nenhuma entrega ativa
+    nela — o painel e a área do entregador voltam ao standby em vez de
+    continuar exibindo a rota encerrada."""
+    restantes = await session.execute(
+        select(Entrega.id)
+        .where(
+            Entrega.rota_id == rota_id,
+            Entrega.status.in_(
+                (
+                    EntregaStatus.PENDENTE,
+                    EntregaStatus.ATRIBUIDA,
+                    EntregaStatus.EM_ROTA,
+                )
+            ),
+        )
+        .limit(1)
+    )
+    if restantes.scalar_one_or_none() is not None:
+        return
+    rota = await session.get(Rota, rota_id)
+    # Só rotas com plano em curso fecham: RASCUNHO continua rascunho (issue
+    # #41) e CANCELADA já é estado final por outro caminho.
+    if rota is not None and rota.status in (
+        RotaStatus.OTIMIZADA,
+        RotaStatus.EM_ANDAMENTO,
+    ):
+        rota.status = RotaStatus.CONCLUIDA
+
+
 @router.post("", response_model=EntregaResponse, status_code=status.HTTP_201_CREATED)
 async def create_entrega(
     entrega: EntregaCreate,
@@ -222,6 +252,15 @@ async def update_entrega(
             detail="janela_inicio e janela_fim devem ser informados juntos",
         )
 
+    # Última entrega ativa encerrada (entregue, falha ou cancelada) finaliza
+    # a rota: a visualização volta ao standby nas duas telas.
+    if entrega.rota_id is not None and entrega.status in (
+        EntregaStatus.ENTREGUE,
+        EntregaStatus.FALHA,
+        EntregaStatus.CANCELADA,
+    ):
+        await _finalizar_rota_se_encerrada(session, entrega.rota_id)
+
     await session.commit()
     await session.refresh(entrega)
     return entrega
@@ -276,5 +315,9 @@ async def delete_entrega(
                 rota.tempo_total_min = 0
                 rota.status = RotaStatus.RASCUNHO
                 rota.otimizada_em = None
+        else:
+            # A rota ainda tem paradas mas pode não ter mais nenhuma entrega
+            # ativa — nesse caso ela encerra como CONCLUIDA (standby).
+            await _finalizar_rota_se_encerrada(session, rota_id)
 
     await session.commit()

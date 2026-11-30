@@ -1,5 +1,6 @@
 import type { Delivery } from "@/types/domain";
 import { nearestNeighborOrder } from "@/utils/geo";
+import { needsVisit } from "@/utils/route";
 import { HttpError } from "../http";
 import type { RoutesService } from "../routeService";
 import { loadDb, recalcRoute, saveDb, wait } from "./mockDb";
@@ -7,7 +8,18 @@ import { loadDb, recalcRoute, saveDb, wait } from "./mockDb";
 export const mockRoutesService: RoutesService = {
   async get() {
     await wait();
-    return loadDb().route;
+    const db = loadDb();
+    const stopIds = db.route.routes.flatMap((r) => r.stopIds);
+    // Mesma regra da API real: sem nenhuma parada pendente de visita a rota
+    // está encerrada e some da visão — Rota e Entregador voltam ao standby.
+    const byId = new Map(db.deliveries.map((d) => [d.id, d]));
+    const encerrada =
+      stopIds.length > 0 &&
+      stopIds.every((id) => {
+        const d = byId.get(id);
+        return d === undefined || !needsVisit(d);
+      });
+    return encerrada ? null : db.route;
   },
 
   /** SIMULAÇÃO: preserva concluídas/pendências e reordena apenas entregas elegíveis. */
