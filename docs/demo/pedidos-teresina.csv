@@ -1,0 +1,6 @@
+pedido,cliente,telefone,endereco,janela_inicio,janela_fim,prioridade,observacoes
+TER-1001,Ana Clara Ribeiro,,"Riverside Shopping, Av. Ininga, 1201 - Jóquei, Teresina - PI",,,normal,Retirada no balcão de informações
+TER-1002,Bruno Sales,,"Teresina Shopping, Av. Raul Lopes, 1000 - Noivos, Teresina - PI",,,normal,Retirada no balcão de informações
+TER-1003,Camila Duarte,,"Palácio de Karnak, Av. Antonino Freire, 1450 - Centro, Teresina - PI",,,alta,Entregar no protocolo
+TER-1004,Diego Fontenele,,"Parque Encontro dos Rios, Teresina - PI",,,normal,Entregar na administração do parque
+TER-1005,Elisa Mourão,,"Estádio Albertão - Redenção, Teresina - PI",,,normal,Entregar na portaria principal
