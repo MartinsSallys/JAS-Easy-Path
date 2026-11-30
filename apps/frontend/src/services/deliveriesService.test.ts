@@ -238,25 +238,36 @@ describe("httpDeliveriesService — contrato de escrita em /entregas/{id}", () =
     expect(updated.customerName).toBe("Ana Paula");
   });
 
-  it("lista entregas canceladas via GET /entregas?status=CANCELADA", async () => {
-    const cancelada: BackendEntregaResponseDTO = {
-      ...mockBackendEntrega,
-      status: "CANCELADA",
-      status_anterior: "FALHA",
-      observacoes: '\n[JAS_META]:{"c":"Ana Paula","r":"customer_absent"}',
-    };
+  it("lista todo desfecho no histórico — ENTREGUE, FALHA e CANCELADA", async () => {
+    const entregas: BackendEntregaResponseDTO[] = [
+      { ...mockBackendEntrega, id: 1, status: "ENTREGUE" },
+      {
+        ...mockBackendEntrega,
+        id: 2,
+        pedido_id: "#1002",
+        status: "FALHA",
+        observacoes: '\n[JAS_META]:{"c":"Ana Paula","r":"customer_absent"}',
+      },
+      {
+        ...mockBackendEntrega,
+        id: 3,
+        pedido_id: "#1003",
+        status: "CANCELADA",
+        status_anterior: "FALHA",
+        observacoes: '\n[JAS_META]:{"c":"Ana Paula","r":"customer_absent"}',
+      },
+      { ...mockBackendEntrega, id: 4, pedido_id: "#1004", status: "PENDENTE" },
+    ];
     const fetchMock = vi
       .spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(jsonResponse([cancelada]));
+      .mockResolvedValueOnce(jsonResponse(entregas));
 
-    const canceled = await httpDeliveriesService.listCanceled();
+    const finished = await httpDeliveriesService.listFinished();
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(String(fetchMock.mock.calls[0][0])).toContain("/entregas?status=CANCELADA");
-    expect(canceled).toHaveLength(1);
-    expect(canceled[0].status).toBe("canceled");
-    expect(canceled[0].previousStatus).toBe("issue");
-    expect(canceled[0].issueReason).toBe("customer_absent");
+    expect(finished.map((d) => d.status)).toEqual(["completed", "issue", "canceled"]);
+    expect(finished[2].previousStatus).toBe("issue");
+    expect(finished[2].issueReason).toBe("customer_absent");
   });
 
   it("atualiza status para ENTREGUE via PUT /entregas/{id}", async () => {
@@ -306,5 +317,54 @@ describe("httpDeliveriesService — contrato de escrita em /entregas/{id}", () =
         },
       ]),
     ).rejects.toThrow('Endereço não encontrado na linha 3: "Endereço Inválido Linha 3".');
+  });
+
+  it("transforma o 409 do batch em mensagem com códigos e linhas do CSV (issue #49)", async () => {
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(jsonResponse([mockGeocode, mockGeocode, mockGeocode]))
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            detail: {
+              message: "2 código(s) de pedido já cadastrado(s) ou repetido(s). Nenhuma entrega foi importada.",
+              conflitos: [
+                { indice: 0, pedido_id: "TER-1001", motivo: "ja_cadastrado" },
+                { indice: 2, pedido_id: "TER-1004", motivo: "repetido_no_lote" },
+              ],
+            },
+          },
+          409,
+        ),
+      );
+
+    await expect(
+      httpDeliveriesService.createMany([
+        { ...baseInput, orderCode: "TER-1001", sourceLine: 2 },
+        { ...baseInput, orderCode: "TER-2001", sourceLine: 3 },
+        { ...baseInput, orderCode: "TER-1004", sourceLine: 5 },
+      ]),
+    ).rejects.toThrow(
+      "O pedido TER-1001 (linha 2) já está cadastrado; o pedido TER-1004 (linha 5) está repetido no arquivo. Nenhuma entrega foi importada: troque os códigos e importe de novo.",
+    );
+  });
+
+  it("transforma o 409 do cadastro unitário em mensagem amigável (issue #49)", async () => {
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(jsonResponse(mockGeocode))
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            detail: {
+              message: "1 código(s) de pedido já cadastrado(s) ou repetido(s). Nenhuma entrega foi cadastrada.",
+              conflitos: [{ indice: 0, pedido_id: "#1001", motivo: "ja_cadastrado" }],
+            },
+          },
+          409,
+        ),
+      );
+
+    await expect(httpDeliveriesService.create(baseInput)).rejects.toThrow(
+      'Já existe uma entrega cadastrada com o código "#1001"',
+    );
   });
 });

@@ -156,6 +156,16 @@ export interface BackendEntregaUpdateDTO {
   status?: BackendEntregaStatus;
 }
 
+/**
+ * Item do `detail.conflitos` devolvido pelo 409 de POST /entregas e
+ * /entregas/batch (issue #49): `indice` é a posição no array enviado.
+ */
+export interface BackendConflitoPedidoDTO {
+  indice: number;
+  pedido_id: string;
+  motivo: "ja_cadastrado" | "repetido_no_lote" | string;
+}
+
 export interface BackendEntregaResponseDTO {
   id: number;
   pedido_id: string;

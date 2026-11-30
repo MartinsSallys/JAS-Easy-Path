@@ -89,6 +89,20 @@ export function parseDeliveriesCsv(text: string): CsvParseResult {
     return { line, delivery, errors: rowErrors };
   });
 
+  // Código repetido dentro do próprio arquivo seria rejeitado pelo backend
+  // (issue #49): acusa já na pré-visualização, apontando a primeira linha.
+  const firstLineByCode = new Map<string, number>();
+  for (const row of rows) {
+    const code = row.delivery.orderCode;
+    if (code === "") continue;
+    const firstLine = firstLineByCode.get(code);
+    if (firstLine !== undefined) {
+      row.errors.push(`Código de pedido "${code}" repetido no arquivo (linha ${firstLine}).`);
+    } else {
+      firstLineByCode.set(code, row.line);
+    }
+  }
+
   const fileError =
     rows.length === 0
       ? parsed.errors.length > 0

@@ -118,6 +118,51 @@ describe("mockDeliveriesService.update — regra de edição por status", () => 
   });
 });
 
+describe("mockDeliveriesService.create/createMany — pedido duplicado (issue #49)", () => {
+  beforeEach(() => {
+    store.clear();
+  });
+
+  it("rejeita cadastro unitário com código já cadastrado", async () => {
+    seedDb([{ ...baseDelivery }]);
+
+    await expect(
+      mockDeliveriesService.create({ ...input, customerName: "Outro Cliente" }),
+    ).rejects.toThrow('Já existe uma entrega cadastrada com o código "#1001"');
+  });
+
+  it("rejeita código de entrega cancelada — cancelar não libera o código", async () => {
+    seedDb([{ ...baseDelivery, status: "canceled" }]);
+
+    await expect(mockDeliveriesService.create(input)).rejects.toThrow("Já existe");
+  });
+
+  it("rejeita lote misto sem gravar nenhuma linha", async () => {
+    seedDb([{ ...baseDelivery }]);
+
+    await expect(
+      mockDeliveriesService.createMany([
+        { ...input, orderCode: "#2002", customerName: "Novo" },
+        { ...input, orderCode: "#1001", customerName: "Repetido" },
+      ]),
+    ).rejects.toThrow("Nenhuma entrega foi importada");
+
+    const persisted = JSON.parse(store.get(STORAGE_KEY)!) as MockDb;
+    expect(persisted.deliveries).toHaveLength(1);
+  });
+
+  it("rejeita código repetido dentro do próprio lote", async () => {
+    seedDb([]);
+
+    await expect(
+      mockDeliveriesService.createMany([
+        { ...input, orderCode: "#3001", sourceLine: 2 },
+        { ...input, orderCode: "#3001", sourceLine: 4 },
+      ]),
+    ).rejects.toThrow("repetido no arquivo");
+  });
+});
+
 describe("mockDeliveriesService.remove — regra de exclusão por vínculo", () => {
   const linkedRoute: RoutePlan = {
     ...route,
@@ -154,7 +199,20 @@ describe("mockDeliveriesService.remove — regra de exclusão por vínculo", () 
 
     // Sai da lista operacional, mas continua no histórico — como na API real.
     expect(await mockDeliveriesService.list()).toHaveLength(0);
-    expect(await mockDeliveriesService.listCanceled()).toHaveLength(1);
+    expect(await mockDeliveriesService.listFinished()).toHaveLength(1);
+  });
+
+  it("lista no histórico todos os desfechos — concluída, pendência e cancelada", async () => {
+    seedDb([
+      { ...baseDelivery, id: "del-1", status: "completed" },
+      { ...baseDelivery, id: "del-2", status: "issue" },
+      { ...baseDelivery, id: "del-3", status: "canceled" },
+      { ...baseDelivery, id: "del-4", status: "waiting_departure" },
+    ]);
+
+    const finished = await mockDeliveriesService.listFinished();
+
+    expect(finished.map((d) => d.status)).toEqual(["completed", "issue", "canceled"]);
   });
 
   it("cancela entrega vinculada e tira a parada da rota", async () => {

@@ -585,4 +585,155 @@ describe("httpRoutesService — criação, reotimização segura e bloqueio de t
 
     await expect(httpRoutesService.optimize()).rejects.toThrow(HttpError);
   });
+
+  it("get() ignora rota CONCLUIDA do dia — a visualização volta ao standby", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/rotas?")) {
+        return jsonResponse([
+          {
+            id: 1,
+            nome: "Rota 1",
+            data: "2026-11-24",
+            deposito_id: 1,
+            veiculo_id: 1,
+            status: "CONCLUIDA",
+            distancia_total_km: 4.5,
+            tempo_total_min: 18,
+            created_at: "2026-11-24T08:00:00",
+            updated_at: "2026-11-24T12:00:00",
+          },
+        ]);
+      }
+      throw new Error(`Não deveria buscar detalhe de rota encerrada: ${url}`);
+    });
+
+    const plan = await httpRoutesService.get();
+
+    expect(plan).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("optimize() trata rota CONCLUIDA como encerrada e cria uma nova rota do dia", async () => {
+    const dbEntregas = [
+      {
+        id: 11,
+        pedido_id: "#2",
+        endereco: "Rua 2",
+        latitude: -13.38,
+        longitude: -39.08,
+        demanda: 1,
+        status: "PENDENTE",
+        rota_id: null as number | null,
+        created_at: "2026-11-24T09:00:00",
+        updated_at: "2026-11-24T09:00:00",
+      },
+    ];
+
+    const dbRotas = [
+      {
+        id: 1,
+        nome: "Rota 1",
+        data: "2026-11-24",
+        deposito_id: 1,
+        veiculo_id: 1,
+        status: "CONCLUIDA",
+        distancia_total_km: 4.5,
+        tempo_total_min: 18,
+        created_at: "2026-11-24T08:00:00",
+        updated_at: "2026-11-24T12:00:00",
+      },
+    ];
+
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+
+      if (url.includes("/depositos")) {
+        return jsonResponse([
+          {
+            id: 1,
+            nome: "Depósito",
+            endereco: "Centro",
+            latitude: -13.37,
+            longitude: -39.07,
+            ativo: true,
+            created_at: "2026-11-24T08:00:00",
+          },
+        ]);
+      }
+      if (url.includes("/veiculos")) {
+        return jsonResponse([
+          {
+            id: 1,
+            placa: "ABC-1234",
+            capacidade: 10,
+            tipo: "MOTO",
+            ativo: true,
+            created_at: "2026-11-24T08:00:00",
+          },
+        ]);
+      }
+      if (url.includes("/entregas") && method === "GET") {
+        return jsonResponse(dbEntregas);
+      }
+      if (url.includes("/rotas?") && method === "GET") {
+        return jsonResponse(dbRotas);
+      }
+      if (url.endsWith("/rotas") && method === "POST") {
+        return jsonResponse(
+          {
+            id: 2,
+            nome: "Rota nova",
+            data: "2026-11-24",
+            deposito_id: 1,
+            veiculo_id: 1,
+            status: "RASCUNHO",
+            created_at: "2026-11-24T13:00:00",
+            updated_at: "2026-11-24T13:00:00",
+          },
+          201,
+        );
+      }
+      if (url.includes("/rotas/2/otimizar") && method === "POST") {
+        return jsonResponse({
+          id: 2,
+          nome: "Rota nova",
+          data: "2026-11-24",
+          deposito_id: 1,
+          veiculo_id: 1,
+          status: "OTIMIZADA",
+          distancia_total_km: 3.2,
+          tempo_total_min: 15,
+          created_at: "2026-11-24T13:00:00",
+          updated_at: "2026-11-24T13:01:00",
+          paradas: [
+            {
+              id: 1,
+              rota_id: 2,
+              entrega_id: 11,
+              deposito_id: null,
+              ordem: 1,
+              endereco: "Rua 2",
+              latitude: -13.38,
+              longitude: -39.08,
+              demanda: 1,
+              tempo_servico_min: 8,
+              status: "PENDENTE",
+            },
+          ],
+        });
+      }
+      if (url.includes("/rotas/1/otimizar")) {
+        throw new Error("Não deveria reotimizar rota CONCLUIDA");
+      }
+      throw new Error(`Chamada inesperada: ${method} ${url}`);
+    });
+
+    const plan = await httpRoutesService.optimize();
+
+    expect(plan.id).toBe("2");
+    const postCalls = fetchMock.mock.calls.filter(([, init]) => init?.method === "POST");
+    expect(String(postCalls[0][0])).toContain("/rotas");
+  });
 });

@@ -85,6 +85,34 @@ describe("parseDeliveriesCsv", () => {
     expect(result.rows[0].errors.some((e) => e.includes("8 minutos"))).toBe(true);
   });
 
+  it("acusa código de pedido repetido no arquivo apontando a primeira linha (issue #49)", () => {
+    const csv = [
+      "pedido,cliente,telefone,endereco,janela_inicio,janela_fim,prioridade,observacoes",
+      "#201,Ana Paula,,Rua A 10,,,normal,",
+      "#202,Beto Lima,,Rua B 20,,,normal,",
+      "#201,Caio Reis,,Rua C 30,,,normal,",
+    ].join("\n");
+
+    const result = parseDeliveriesCsv(csv);
+    expect(result.rows).toHaveLength(3);
+    expect(result.rows[0].errors).toHaveLength(0);
+    expect(result.rows[1].errors).toHaveLength(0);
+    expect(result.rows[2].errors.some((e) => e.includes('"#201" repetido no arquivo (linha 2)'))).toBe(
+      true,
+    );
+  });
+
+  it("ignora código vazio ao checar repetição — o backend gera código automático", () => {
+    const csv = [
+      "pedido,cliente,telefone,endereco,janela_inicio,janela_fim,prioridade,observacoes",
+      ",Ana Paula,,Rua A 10,,,normal,",
+      ",Beto Lima,,Rua B 20,,,normal,",
+    ].join("\n");
+
+    const result = parseDeliveriesCsv(csv);
+    expect(result.rows.every((row) => row.errors.length === 0)).toBe(true);
+  });
+
   it("aceita linha válida com janela terminando em 24:00", () => {
     const csv = [
       "pedido,cliente,telefone,endereco,janela_inicio,janela_fim,prioridade,observacoes",

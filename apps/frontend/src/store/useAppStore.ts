@@ -5,8 +5,8 @@ import { routesService } from "@/services/routeService";
 
 interface AppState {
   deliveries: Delivery[];
-  /** Entregas canceladas — ficam fora de `deliveries`, mas consultáveis no histórico. */
-  canceledDeliveries: Delivery[];
+  /** Entregas com desfecho registrado — consultáveis no histórico. */
+  finishedDeliveries: Delivery[];
   route: RoutePlan | null;
   initialized: boolean;
   loading: boolean;
@@ -32,9 +32,9 @@ const messageOf = (e: unknown) => (e instanceof Error ? e.message : "Erro inespe
 
 export const useAppStore = create<AppState>()((set) => {
   const reload = async (errorPrefix?: string) => {
-    const [deliveriesRes, canceledRes, routeRes] = await Promise.allSettled([
+    const [deliveriesRes, finishedRes, routeRes] = await Promise.allSettled([
       deliveriesService.list(),
-      deliveriesService.listCanceled(),
+      deliveriesService.listFinished(),
       routesService.get(),
     ]);
 
@@ -47,10 +47,10 @@ export const useAppStore = create<AppState>()((set) => {
       errors.push(messageOf(deliveriesRes.reason));
     }
 
-    if (canceledRes.status === "fulfilled") {
-      updates.canceledDeliveries = canceledRes.value;
+    if (finishedRes.status === "fulfilled") {
+      updates.finishedDeliveries = finishedRes.value;
     } else {
-      errors.push(messageOf(canceledRes.reason));
+      errors.push(messageOf(finishedRes.reason));
     }
 
     if (routeRes.status === "fulfilled") {
@@ -82,7 +82,7 @@ export const useAppStore = create<AppState>()((set) => {
 
   return {
     deliveries: [],
-    canceledDeliveries: [],
+    finishedDeliveries: [],
     route: null,
     initialized: false,
     loading: false,

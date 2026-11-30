@@ -14,12 +14,15 @@ import {
 } from "./mappers";
 import { isDeliveryEditable } from "@/utils/delivery";
 import { mockDeliveriesService } from "./mock/mockDeliveries";
+import { formatPedidoConflitos } from "./pedidoConflitos";
+
+const DESFECHOS_ENTREGA = new Set(["ENTREGUE", "FALHA", "CANCELADA"]);
 
 /** O "contrato" que o resto do app usa. Mock e API real cumprem o MESMO contrato. */
 export interface DeliveriesService {
   list(): Promise<Delivery[]>;
-  /** Entregas CANCELADA: ficam fora das listas operacionais, mas continuam consultáveis no histórico. */
-  listCanceled(): Promise<Delivery[]>;
+  /** Entregas com desfecho registrado (ENTREGUE, FALHA, CANCELADA) — consultáveis no histórico. */
+  listFinished(): Promise<Delivery[]>;
   create(input: NewDelivery): Promise<Delivery>;
   createMany(inputs: NewDelivery[]): Promise<Delivery[]>;
   update(id: string, input: NewDelivery): Promise<Delivery>;
@@ -74,9 +77,14 @@ export const httpDeliveriesService: DeliveriesService = {
     return dtos.filter((d) => d.status !== "CANCELADA").map(toDeliveryFromBackend);
   },
 
-  async listCanceled() {
-    const dtos = await http<BackendEntregaResponseDTO[]>("/entregas?status=CANCELADA&limit=500");
-    return dtos.map(toDeliveryFromBackend);
+  async listFinished() {
+    const dtos = await http<BackendEntregaResponseDTO[]>("/entregas?limit=500");
+    // Todo desfecho registrado vai para o histórico (issue #32): com a rota
+    // encerrada fora da operação, entregue, falha e cancelada continuam
+    // consultáveis — pendências ainda seguem visíveis na tela de Entregas.
+    return dtos
+      .filter((d) => DESFECHOS_ENTREGA.has(d.status))
+      .map(toDeliveryFromBackend);
   },
 
 async create(input) {
@@ -89,10 +97,13 @@ async create(input) {
       });
       return toDeliveryFromBackend(created);
     } catch (err) {
-      if (err instanceof HttpError && err.status === 500) {
+      // O backend responde 409 com a lista de conflitos (issue #49); o 500
+      // continua mapeado por segurança para backends ainda sem a correção.
+      if (err instanceof HttpError && (err.status === 409 || err.status === 500)) {
         throw new HttpError(
-          422,
-          `Não foi possível salvar o pedido "${payload.pedido_id}". Verifique se já existe uma entrega cadastrada com este mesmo código.`,
+          err.status === 409 ? 409 : 422,
+          `Já existe uma entrega cadastrada com o código "${payload.pedido_id}". Nada foi salvo: troque o código e tente de novo.`,
+          err.conflitos,
         );
       }
       throw err;
@@ -122,11 +133,20 @@ async create(input) {
       );
     });
 
-    const createdList = await http<BackendEntregaResponseDTO[]>("/entregas/batch", {
-      method: "POST",
-      body: JSON.stringify({ entregas: payloads }),
-    });
-    return createdList.map(toDeliveryFromBackend);
+    try {
+      const createdList = await http<BackendEntregaResponseDTO[]>("/entregas/batch", {
+        method: "POST",
+        body: JSON.stringify({ entregas: payloads }),
+      });
+      return createdList.map(toDeliveryFromBackend);
+    } catch (err) {
+      // 409 traz detail.conflitos com o índice de cada pedido repetido —
+      // a mensagem aponta os códigos e as linhas do CSV (issue #49).
+      if (err instanceof HttpError && err.status === 409 && err.conflitos?.length) {
+        throw new HttpError(409, formatPedidoConflitos(err.conflitos, inputs), err.conflitos);
+      }
+      throw err;
+    }
   },
 
   async update(id, input) {

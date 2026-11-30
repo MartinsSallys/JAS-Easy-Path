@@ -129,6 +129,7 @@ Cria uma entrega, executa a geocodificação do endereço e aplica o expediente 
 ```
 
 **Resposta `201 Created`:** Retorna o objeto `DeliveryDTO` criado.  
+**Resposta `409 Conflict`:** Código de pedido (`order_code`/`pedido_id`) já cadastrado — inclusive de entrega `CANCELADA`. Na importação em lote (`POST /api/v1/entregas/batch`), o `detail` traz a lista `conflitos` com `indice`, `pedido_id` e `motivo` (`ja_cadastrado` ou `repetido_no_lote`) e nenhuma linha é gravada — o lote é atômico (issue #49).  
 **Resposta `422 Unprocessable Entity`:** Retorna `ApiErrorDTO` com `code: "validation_error"`.
 
 ---

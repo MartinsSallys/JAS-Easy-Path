@@ -4,33 +4,42 @@ import type { Delivery } from "@/types/domain";
 import { useAppStore } from "@/store/useAppStore";
 import { issueLabel } from "@/utils/format";
 import { Badge } from "@/components/ui/Badge";
+import type { Tone } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 
 /**
- * Consulta de entregas canceladas (issue #32): o DELETE faz soft delete
- * (status = CANCELADA), então elas saem das listas operacionais mas
- * continuam visíveis aqui — inclusive o motivo da pendência e se o
- * cancelamento veio antes da saída ou após uma ocorrência.
+ * Consulta dos desfechos registrados (issue #32): entregas concluídas,
+ * com pendência ou canceladas saem da operação — e a rota encerrada some
+ * das telas — mas continuam visíveis aqui, inclusive o motivo da
+ * pendência e se o cancelamento veio após uma ocorrência.
  */
 export default function HistoryPage() {
-  const canceled = useAppStore((s) => s.canceledDeliveries);
+  const finished = useAppStore((s) => s.finishedDeliveries);
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Delivery | null>(null);
 
-  const visible = canceled.filter((d) => {
+  const visible = finished.filter((d) => {
     const text = `${d.orderCode} ${d.customerName} ${d.address}`.toLowerCase();
     return text.includes(search.trim().toLowerCase());
   });
 
   const afterIssue = (d: Delivery) => d.previousStatus === "issue";
 
+  const desfecho = (d: Delivery): { label: string; tone: Tone } => {
+    if (d.status === "completed") return { label: "Concluída", tone: "green" };
+    if (d.status === "issue") return { label: "Pendência", tone: "orange" };
+    return afterIssue(d)
+      ? { label: "Cancelada após pendência", tone: "gray" }
+      : { label: "Cancelada", tone: "gray" };
+  };
+
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-slate-900">Histórico</h1>
         <p className="text-sm text-slate-500">
-          {canceled.length} entrega(s) cancelada(s) — removidas da operação, mas conservadas para consulta
+          {finished.length} entrega(s) com desfecho registrado — conservadas para consulta
         </p>
       </div>
 
@@ -48,9 +57,9 @@ export default function HistoryPage() {
 
         {visible.length === 0 ? (
           <div className="rounded-xl border border-dashed border-slate-200 py-10 text-center">
-            <p className="text-sm font-medium text-slate-700">Nenhuma entrega cancelada</p>
+            <p className="text-sm font-medium text-slate-700">Nenhuma entrega encerrada</p>
             <p className="mt-1 text-xs text-slate-500">
-              Entregas excluídas na tela de Entregas aparecem aqui com o motivo preservado.
+              Entregas concluídas, com pendência ou canceladas aparecem aqui com o desfecho preservado.
             </p>
           </div>
         ) : (
@@ -61,8 +70,8 @@ export default function HistoryPage() {
                   <th className="py-3 pr-3">Pedido</th>
                   <th className="px-3 py-3">Cliente</th>
                   <th className="px-3 py-3">Endereço</th>
+                  <th className="px-3 py-3">Desfecho</th>
                   <th className="px-3 py-3">Motivo da pendência</th>
-                  <th className="px-3 py-3">Cancelamento</th>
                   <th className="py-3 pl-3">Registrado</th>
                 </tr>
               </thead>
@@ -83,13 +92,11 @@ export default function HistoryPage() {
                         {d.phone ? <p className="text-xs text-slate-500">{d.phone}</p> : null}
                       </td>
                       <td className="px-3 py-3 text-slate-600">{d.address}</td>
+                      <td className="px-3 py-3">
+                        <Badge tone={desfecho(d).tone}>{desfecho(d).label}</Badge>
+                      </td>
                       <td className="px-3 py-3 text-slate-600">
                         {d.issueReason ? issueLabel[d.issueReason] : "—"}
-                      </td>
-                      <td className="px-3 py-3">
-                        <Badge tone={afterIssue(d) ? "orange" : "gray"}>
-                          {afterIssue(d) ? "Após pendência" : "Antes de sair"}
-                        </Badge>
                       </td>
                       <td className="py-3 pl-3 font-mono text-xs text-slate-700">
                         {last ? `${last.at} — ${last.text}` : "—"}

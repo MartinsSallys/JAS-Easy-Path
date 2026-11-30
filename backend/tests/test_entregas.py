@@ -109,6 +109,41 @@ async def _vincular_entrega_a_rota(
     return rota.json()["id"]
 
 
+async def _vincular_entrega_a_rota_multiplas(
+    client: AsyncClient, entrega_ids: list[int]
+) -> int:
+    """Igual a _vincular_entrega_a_rota, mas aceita várias entregas."""
+    deposito = await client.post(
+        f"{API}/depositos",
+        json={
+            "nome": "CD Central",
+            "endereco": "Av. Depot, 100",
+            "latitude": -23.5617,
+            "longitude": -46.6560,
+        },
+    )
+    assert deposito.status_code == HTTP_CREATED
+
+    veiculo = await client.post(
+        f"{API}/veiculos",
+        json={"placa": "ABC1234", "capacidade": 20, "tipo": "CAMINHAO"},
+    )
+    assert veiculo.status_code == HTTP_CREATED
+
+    rota = await client.post(
+        f"{API}/rotas",
+        json={
+            "nome": "Rota Teste",
+            "data": date.today().isoformat(),
+            "deposito_id": deposito.json()["id"],
+            "veiculo_id": veiculo.json()["id"],
+            "entrega_ids": entrega_ids,
+        },
+    )
+    assert rota.status_code == HTTP_CREATED
+    return rota.json()["id"]
+
+
 @pytest.mark.asyncio
 async def test_criar_entrega_sem_janela(client: AsyncClient) -> None:
     """Janela totalmente ausente é válida: a entrega herda o expediente."""
@@ -474,3 +509,184 @@ async def test_update_entrega_pendente_sem_rota_permite_edicao(
     assert response.status_code == HTTP_OK
     assert response.json()["endereco"] == "Rua Nova, 500"
     assert response.json()["demanda"] == nova_demanda
+
+
+# --- Issue #49: pedido_id duplicado vira 409, não 500 ---
+
+
+async def _list_pedidos(client: AsyncClient) -> list[str]:
+    response = await client.get(f"{API}/entregas?limit=500")
+    assert response.status_code == HTTP_OK
+    return [e["pedido_id"] for e in response.json()]
+
+
+@pytest.mark.asyncio
+async def test_reimportar_mesmo_lote_retorna_409_com_conflitos(
+    client: AsyncClient,
+) -> None:
+    """Reimportar o mesmo CSV falha com 409 listando o código já cadastrado
+    — o lote continua atômico e nada muda no banco."""
+    batch = {"entregas": [_entrega_payload("TER-1001")]}
+    primeira = await client.post(f"{API}/entregas/batch", json=batch)
+    assert primeira.status_code == HTTP_CREATED
+
+    response = await client.post(f"{API}/entregas/batch", json=batch)
+
+    assert response.status_code == HTTP_CONFLICT
+    detail = response.json()["detail"]
+    assert detail["conflitos"] == [
+        {"indice": 0, "pedido_id": "TER-1001", "motivo": "ja_cadastrado"}
+    ]
+    assert "Nenhuma entrega foi importada" in detail["message"]
+    assert await _list_pedidos(client) == ["TER-1001"]
+
+
+@pytest.mark.asyncio
+async def test_lote_misto_nao_grava_nenhuma_linha(client: AsyncClient) -> None:
+    """Lote com código novo + código já cadastrado: 409 e nem o novo é salvo."""
+    await _create_entrega(client, pedido_id="TER-1001")
+
+    response = await client.post(
+        f"{API}/entregas/batch",
+        json={
+            "entregas": [
+                _entrega_payload("TER-2001"),
+                _entrega_payload("TER-1001"),
+            ]
+        },
+    )
+
+    assert response.status_code == HTTP_CONFLICT
+    detail = response.json()["detail"]
+    assert detail["conflitos"] == [
+        {"indice": 1, "pedido_id": "TER-1001", "motivo": "ja_cadastrado"}
+    ]
+    assert await _list_pedidos(client) == ["TER-1001"]
+
+
+@pytest.mark.asyncio
+async def test_lote_com_pedido_repetido_no_arquivo_rejeita(
+    client: AsyncClient,
+) -> None:
+    """Código repetido dentro do próprio lote é rejeitado antes do insert."""
+    response = await client.post(
+        f"{API}/entregas/batch",
+        json={
+            "entregas": [
+                _entrega_payload("TER-3001"),
+                _entrega_payload("TER-3002"),
+                _entrega_payload("TER-3001"),
+            ]
+        },
+    )
+
+    assert response.status_code == HTTP_CONFLICT
+    detail = response.json()["detail"]
+    assert detail["conflitos"] == [
+        {"indice": 2, "pedido_id": "TER-3001", "motivo": "repetido_no_lote"}
+    ]
+    assert await _list_pedidos(client) == []
+
+
+@pytest.mark.asyncio
+async def test_criar_entrega_com_pedido_existente_retorna_409(
+    client: AsyncClient,
+) -> None:
+    """Cadastro unitário com código repetido também vira 409, não 500."""
+    await _create_entrega(client, pedido_id="TER-4001")
+
+    response = await client.post(
+        f"{API}/entregas", json=_entrega_payload("TER-4001")
+    )
+
+    assert response.status_code == HTTP_CONFLICT
+    detail = response.json()["detail"]
+    assert detail["conflitos"] == [
+        {"indice": 0, "pedido_id": "TER-4001", "motivo": "ja_cadastrado"}
+    ]
+
+
+@pytest.mark.asyncio
+async def test_pedido_cancelado_continua_conflitando(
+    client: AsyncClient,
+) -> None:
+    """Cancelar não libera o código (issue #36): entrega CANCELADA segue
+    ocupando o pedido_id e a reimportação retorna 409."""
+    entrega = await _create_entrega(client, pedido_id="TER-5001")
+    delete = await client.delete(f"{API}/entregas/{entrega['id']}")
+    assert delete.status_code == HTTP_NO_CONTENT
+
+    response = await client.post(
+        f"{API}/entregas", json=_entrega_payload("TER-5001")
+    )
+
+    assert response.status_code == HTTP_CONFLICT
+    assert response.json()["detail"]["conflitos"][0]["motivo"] == "ja_cadastrado"
+
+
+@pytest.mark.asyncio
+async def test_rota_finaliza_quando_ultima_entrega_ativa_e_entregue(
+    client: AsyncClient,
+) -> None:
+    """Ao encerrar a última entrega ativa da rota, ela vira CONCLUIDA e sai
+    da visualização — o painel e o entregador voltam ao standby."""
+    e1 = await _create_entrega(client, pedido_id="F-1")
+    e2 = await _create_entrega(client, pedido_id="F-2")
+    rota_id = await _vincular_entrega_a_rota_multiplas(client, [e1["id"], e2["id"]])
+    otimizar = await client.post(
+        f"{API}/rotas/{rota_id}/otimizar",
+        json={"time_limit_seconds": OPTIMIZE_TIME_LIMIT},
+    )
+    assert otimizar.status_code == HTTP_OK
+
+    # Primeira entrega concluída: a rota segue em curso.
+    await client.put(f"{API}/entregas/{e1['id']}", json={"status": "ENTREGUE"})
+    rota = (await client.get(f"{API}/rotas/{rota_id}")).json()
+    assert rota["status"] == "OTIMIZADA"
+
+    # Última entrega ativa encerrada: a rota finaliza.
+    await client.put(f"{API}/entregas/{e2['id']}", json={"status": "ENTREGUE"})
+    rota = (await client.get(f"{API}/rotas/{rota_id}")).json()
+    assert rota["status"] == "CONCLUIDA"
+
+
+@pytest.mark.asyncio
+async def test_entrega_com_falha_tambem_finaliza_rota(
+    client: AsyncClient,
+) -> None:
+    """FALHA também encerra a parada: se era a última ativa, a rota finaliza."""
+    e1 = await _create_entrega(client, pedido_id="F-3")
+    rota_id = await _vincular_entrega_a_rota_multiplas(client, [e1["id"]])
+    otimizar = await client.post(
+        f"{API}/rotas/{rota_id}/otimizar",
+        json={"time_limit_seconds": OPTIMIZE_TIME_LIMIT},
+    )
+    assert otimizar.status_code == HTTP_OK
+
+    await client.put(f"{API}/entregas/{e1['id']}", json={"status": "FALHA"})
+
+    rota = (await client.get(f"{API}/rotas/{rota_id}")).json()
+    assert rota["status"] == "CONCLUIDA"
+
+
+@pytest.mark.asyncio
+async def test_cancelar_ultima_entrega_ativa_finaliza_rota(
+    client: AsyncClient,
+) -> None:
+    """Cancelar a última entrega ativa (demais já encerradas) também
+    finaliza a rota — diferente de esvaziar a rota, que volta a RASCUNHO."""
+    e1 = await _create_entrega(client, pedido_id="F-4")
+    e2 = await _create_entrega(client, pedido_id="F-5")
+    rota_id = await _vincular_entrega_a_rota_multiplas(client, [e1["id"], e2["id"]])
+    otimizar = await client.post(
+        f"{API}/rotas/{rota_id}/otimizar",
+        json={"time_limit_seconds": OPTIMIZE_TIME_LIMIT},
+    )
+    assert otimizar.status_code == HTTP_OK
+
+    await client.put(f"{API}/entregas/{e1['id']}", json={"status": "ENTREGUE"})
+    delete = await client.delete(f"{API}/entregas/{e2['id']}")
+    assert delete.status_code == HTTP_NO_CONTENT
+
+    rota = (await client.get(f"{API}/rotas/{rota_id}")).json()
+    assert rota["status"] == "CONCLUIDA"
