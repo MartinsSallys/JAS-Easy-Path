@@ -118,6 +118,51 @@ describe("mockDeliveriesService.update — regra de edição por status", () => 
   });
 });
 
+describe("mockDeliveriesService.create/createMany — pedido duplicado (issue #49)", () => {
+  beforeEach(() => {
+    store.clear();
+  });
+
+  it("rejeita cadastro unitário com código já cadastrado", async () => {
+    seedDb([{ ...baseDelivery }]);
+
+    await expect(
+      mockDeliveriesService.create({ ...input, customerName: "Outro Cliente" }),
+    ).rejects.toThrow('Já existe uma entrega cadastrada com o código "#1001"');
+  });
+
+  it("rejeita código de entrega cancelada — cancelar não libera o código", async () => {
+    seedDb([{ ...baseDelivery, status: "canceled" }]);
+
+    await expect(mockDeliveriesService.create(input)).rejects.toThrow("Já existe");
+  });
+
+  it("rejeita lote misto sem gravar nenhuma linha", async () => {
+    seedDb([{ ...baseDelivery }]);
+
+    await expect(
+      mockDeliveriesService.createMany([
+        { ...input, orderCode: "#2002", customerName: "Novo" },
+        { ...input, orderCode: "#1001", customerName: "Repetido" },
+      ]),
+    ).rejects.toThrow("Nenhuma entrega foi importada");
+
+    const persisted = JSON.parse(store.get(STORAGE_KEY)!) as MockDb;
+    expect(persisted.deliveries).toHaveLength(1);
+  });
+
+  it("rejeita código repetido dentro do próprio lote", async () => {
+    seedDb([]);
+
+    await expect(
+      mockDeliveriesService.createMany([
+        { ...input, orderCode: "#3001", sourceLine: 2 },
+        { ...input, orderCode: "#3001", sourceLine: 4 },
+      ]),
+    ).rejects.toThrow("repetido no arquivo");
+  });
+});
+
 describe("mockDeliveriesService.remove — regra de exclusão por vínculo", () => {
   const linkedRoute: RoutePlan = {
     ...route,

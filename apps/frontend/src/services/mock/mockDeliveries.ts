@@ -1,8 +1,11 @@
 import type { Delivery, NewDelivery, Place, RoutePlan } from "@/types/domain";
+import type { BackendConflitoPedidoDTO } from "@/types/dto";
 import { isDeliveryEditable } from "@/utils/delivery";
 import { issueLabel } from "@/utils/format";
 import { currentHHmm } from "@/utils/time";
 import type { DeliveriesService } from "../deliveriesService";
+import { HttpError } from "../http";
+import { formatPedidoConflitos } from "../pedidoConflitos";
 import { fakeGeocode } from "./fakeGeocode";
 import { loadDb, recalcRoute, resetDb, saveDb, wait, type MockDb } from "./mockDb";
 
@@ -80,6 +83,15 @@ export const mockDeliveriesService: DeliveriesService = {
     await wait();
     const db = loadDb();
     const created = build(input, db, 0);
+    // Mesma regra do backend (issue #49): código já cadastrado — inclusive de
+    // entrega cancelada — vira 409, não grava nada.
+    if (db.deliveries.some((d) => d.orderCode === created.orderCode)) {
+      throw new HttpError(
+        409,
+        `Já existe uma entrega cadastrada com o código "${created.orderCode}". Nada foi salvo: troque o código e tente de novo.`,
+        [{ indice: 0, pedido_id: created.orderCode, motivo: "ja_cadastrado" }],
+      );
+    }
     saveDb({
       ...db,
       deliveries: [...db.deliveries, created],
@@ -90,6 +102,24 @@ export const mockDeliveriesService: DeliveriesService = {
   async createMany(inputs) {
     await wait();
     const db = loadDb();
+    const existentes = new Set(db.deliveries.map((d) => d.orderCode));
+    const vistos = new Set<string>();
+    const conflitos: BackendConflitoPedidoDTO[] = [];
+    inputs.forEach((input, indice) => {
+      const code = input.orderCode.trim();
+      if (!code) return; // código vazio recebe fallback gerado, nunca conflita
+      if (existentes.has(code)) {
+        conflitos.push({ indice, pedido_id: code, motivo: "ja_cadastrado" });
+      } else if (vistos.has(code)) {
+        conflitos.push({ indice, pedido_id: code, motivo: "repetido_no_lote" });
+      } else {
+        vistos.add(code);
+      }
+    });
+    // Lote atômico como na API real: qualquer conflito rejeita tudo.
+    if (conflitos.length > 0) {
+      throw new HttpError(409, formatPedidoConflitos(conflitos, inputs), conflitos);
+    }
     const created = inputs.map((input, index) => build(input, db, index));
     saveDb({
       ...db,

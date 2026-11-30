@@ -474,3 +474,116 @@ async def test_update_entrega_pendente_sem_rota_permite_edicao(
     assert response.status_code == HTTP_OK
     assert response.json()["endereco"] == "Rua Nova, 500"
     assert response.json()["demanda"] == nova_demanda
+
+
+# --- Issue #49: pedido_id duplicado vira 409, não 500 ---
+
+
+async def _list_pedidos(client: AsyncClient) -> list[str]:
+    response = await client.get(f"{API}/entregas?limit=500")
+    assert response.status_code == HTTP_OK
+    return [e["pedido_id"] for e in response.json()]
+
+
+@pytest.mark.asyncio
+async def test_reimportar_mesmo_lote_retorna_409_com_conflitos(
+    client: AsyncClient,
+) -> None:
+    """Reimportar o mesmo CSV falha com 409 listando o código já cadastrado
+    — o lote continua atômico e nada muda no banco."""
+    batch = {"entregas": [_entrega_payload("TER-1001")]}
+    primeira = await client.post(f"{API}/entregas/batch", json=batch)
+    assert primeira.status_code == HTTP_CREATED
+
+    response = await client.post(f"{API}/entregas/batch", json=batch)
+
+    assert response.status_code == HTTP_CONFLICT
+    detail = response.json()["detail"]
+    assert detail["conflitos"] == [
+        {"indice": 0, "pedido_id": "TER-1001", "motivo": "ja_cadastrado"}
+    ]
+    assert "Nenhuma entrega foi importada" in detail["message"]
+    assert await _list_pedidos(client) == ["TER-1001"]
+
+
+@pytest.mark.asyncio
+async def test_lote_misto_nao_grava_nenhuma_linha(client: AsyncClient) -> None:
+    """Lote com código novo + código já cadastrado: 409 e nem o novo é salvo."""
+    await _create_entrega(client, pedido_id="TER-1001")
+
+    response = await client.post(
+        f"{API}/entregas/batch",
+        json={
+            "entregas": [
+                _entrega_payload("TER-2001"),
+                _entrega_payload("TER-1001"),
+            ]
+        },
+    )
+
+    assert response.status_code == HTTP_CONFLICT
+    detail = response.json()["detail"]
+    assert detail["conflitos"] == [
+        {"indice": 1, "pedido_id": "TER-1001", "motivo": "ja_cadastrado"}
+    ]
+    assert await _list_pedidos(client) == ["TER-1001"]
+
+
+@pytest.mark.asyncio
+async def test_lote_com_pedido_repetido_no_arquivo_rejeita(
+    client: AsyncClient,
+) -> None:
+    """Código repetido dentro do próprio lote é rejeitado antes do insert."""
+    response = await client.post(
+        f"{API}/entregas/batch",
+        json={
+            "entregas": [
+                _entrega_payload("TER-3001"),
+                _entrega_payload("TER-3002"),
+                _entrega_payload("TER-3001"),
+            ]
+        },
+    )
+
+    assert response.status_code == HTTP_CONFLICT
+    detail = response.json()["detail"]
+    assert detail["conflitos"] == [
+        {"indice": 2, "pedido_id": "TER-3001", "motivo": "repetido_no_lote"}
+    ]
+    assert await _list_pedidos(client) == []
+
+
+@pytest.mark.asyncio
+async def test_criar_entrega_com_pedido_existente_retorna_409(
+    client: AsyncClient,
+) -> None:
+    """Cadastro unitário com código repetido também vira 409, não 500."""
+    await _create_entrega(client, pedido_id="TER-4001")
+
+    response = await client.post(
+        f"{API}/entregas", json=_entrega_payload("TER-4001")
+    )
+
+    assert response.status_code == HTTP_CONFLICT
+    detail = response.json()["detail"]
+    assert detail["conflitos"] == [
+        {"indice": 0, "pedido_id": "TER-4001", "motivo": "ja_cadastrado"}
+    ]
+
+
+@pytest.mark.asyncio
+async def test_pedido_cancelado_continua_conflitando(
+    client: AsyncClient,
+) -> None:
+    """Cancelar não libera o código (issue #36): entrega CANCELADA segue
+    ocupando o pedido_id e a reimportação retorna 409."""
+    entrega = await _create_entrega(client, pedido_id="TER-5001")
+    delete = await client.delete(f"{API}/entregas/{entrega['id']}")
+    assert delete.status_code == HTTP_NO_CONTENT
+
+    response = await client.post(
+        f"{API}/entregas", json=_entrega_payload("TER-5001")
+    )
+
+    assert response.status_code == HTTP_CONFLICT
+    assert response.json()["detail"]["conflitos"][0]["motivo"] == "ja_cadastrado"

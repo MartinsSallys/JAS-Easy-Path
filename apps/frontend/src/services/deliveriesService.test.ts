@@ -307,4 +307,53 @@ describe("httpDeliveriesService — contrato de escrita em /entregas/{id}", () =
       ]),
     ).rejects.toThrow('Endereço não encontrado na linha 3: "Endereço Inválido Linha 3".');
   });
+
+  it("transforma o 409 do batch em mensagem com códigos e linhas do CSV (issue #49)", async () => {
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(jsonResponse([mockGeocode, mockGeocode, mockGeocode]))
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            detail: {
+              message: "2 código(s) de pedido já cadastrado(s) ou repetido(s). Nenhuma entrega foi importada.",
+              conflitos: [
+                { indice: 0, pedido_id: "TER-1001", motivo: "ja_cadastrado" },
+                { indice: 2, pedido_id: "TER-1004", motivo: "repetido_no_lote" },
+              ],
+            },
+          },
+          409,
+        ),
+      );
+
+    await expect(
+      httpDeliveriesService.createMany([
+        { ...baseInput, orderCode: "TER-1001", sourceLine: 2 },
+        { ...baseInput, orderCode: "TER-2001", sourceLine: 3 },
+        { ...baseInput, orderCode: "TER-1004", sourceLine: 5 },
+      ]),
+    ).rejects.toThrow(
+      "O pedido TER-1001 (linha 2) já está cadastrado; o pedido TER-1004 (linha 5) está repetido no arquivo. Nenhuma entrega foi importada: troque os códigos e importe de novo.",
+    );
+  });
+
+  it("transforma o 409 do cadastro unitário em mensagem amigável (issue #49)", async () => {
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(jsonResponse(mockGeocode))
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            detail: {
+              message: "1 código(s) de pedido já cadastrado(s) ou repetido(s). Nenhuma entrega foi cadastrada.",
+              conflitos: [{ indice: 0, pedido_id: "#1001", motivo: "ja_cadastrado" }],
+            },
+          },
+          409,
+        ),
+      );
+
+    await expect(httpDeliveriesService.create(baseInput)).rejects.toThrow(
+      'Já existe uma entrega cadastrada com o código "#1001"',
+    );
+  });
 });
