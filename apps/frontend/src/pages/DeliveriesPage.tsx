@@ -27,7 +27,6 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: "all", label: "Todas" },
   { id: "waiting_departure", label: "Aguardando" },
   { id: "in_progress", label: "Em andamento" },
-  { id: "completed", label: "Concluídas" },
   { id: "issue", label: "Pendências" },
   { id: "late", label: "Atrasadas" },
 ];
@@ -48,7 +47,11 @@ export default function DeliveriesPage() {
   const [selected, setSelected] = useState<Delivery | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  const visible = deliveries.filter((d) => {
+  // Concluídas saem do painel: o desfecho já está no Histórico e a lista
+  // mostra só o que ainda exige operação (aguardando, em rota, pendência).
+  const activeDeliveries = deliveries.filter((d) => d.status !== "completed");
+
+  const visible = activeDeliveries.filter((d) => {
     const matchesFilter =
       filter === "all" ? true : filter === "late" ? isLate(d, now) : d.status === filter;
     const text = `${d.orderCode} ${d.customerName} ${d.address}`.toLowerCase();
@@ -111,7 +114,7 @@ export default function DeliveriesPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">Entregas</h1>
-          <p className="text-sm text-slate-500">{deliveries.length} pedido(s) cadastrado(s) hoje</p>
+          <p className="text-sm text-slate-500">{activeDeliveries.length} pedido(s) cadastrado(s) hoje</p>
         </div>
 
         <div className="grid grid-cols-2 gap-2 sm:flex">
