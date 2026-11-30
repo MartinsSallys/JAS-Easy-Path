@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_session
-from app.models import Entrega, Parada
+from app.models import Entrega, Parada, Rota, RotaStatus
 from app.schemas import (
     EntregaBatchCreate,
     EntregaCreate,
@@ -118,6 +118,7 @@ async def delete_entrega(
             ),
         )
 
+    rota_id = entrega.rota_id
     entrega.status = EntregaStatus.CANCELADA
     entrega.parada_ordem = None
     # Remove a parada do plano otimizado: sem isso a rota continuaria
@@ -125,4 +126,24 @@ async def delete_entrega(
     await session.execute(
         Parada.__table__.delete().where(Parada.entrega_id == entrega.id)
     )
+
+    # Issue #41: se a rota ficou sem nenhuma parada de entrega, limpa paradas
+    # residuais (ex.: depósito) e zera distância/duração antigas.
+    if rota_id is not None:
+        restante = await session.execute(
+            select(Parada.id)
+            .where(Parada.rota_id == rota_id, Parada.entrega_id.is_not(None))
+            .limit(1)
+        )
+        if restante.scalar_one_or_none() is None:
+            await session.execute(
+                Parada.__table__.delete().where(Parada.rota_id == rota_id)
+            )
+            rota = await session.get(Rota, rota_id)
+            if rota is not None:
+                rota.distancia_total_km = 0.0
+                rota.tempo_total_min = 0
+                rota.status = RotaStatus.RASCUNHO
+                rota.otimizada_em = None
+
     await session.commit()

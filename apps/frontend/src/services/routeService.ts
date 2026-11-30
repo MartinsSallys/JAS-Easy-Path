@@ -111,25 +111,76 @@ export const httpRoutesService: RoutesService = {
     }
 
     // Caso 1: Já existe rota ativa hoje ->
-    // Se houver novas entregas ainda sem vínculo, bloqueia a substituição da rota ativa.
     if (rotaAtiva) {
+      const entregasAtivasDaRota = todasEntregas.filter(
+        (e) =>
+          e.rota_id === rotaAtiva.id &&
+          (e.status === "PENDENTE" || e.status === "ATRIBUIDA" || e.status === "EM_ROTA"),
+      );
+      const rotaVazia = entregasAtivasDaRota.length === 0;
       const novasSemVinculo = elegiveis.filter((e) => e.rota_id !== rotaAtiva.id);
-      if (novasSemVinculo.length > 0) {
+
+      // Se a rota ainda tem paradas ativas, bloqueia incorporar novas entregas sem vínculo.
+      if (novasSemVinculo.length > 0 && !rotaVazia) {
         throw new HttpError(
           422,
           `Já existe uma rota ativa hoje (${rotaAtiva.nome}) com entregas vinculadas. Para evitar perda de vínculos enquanto o backend não suporta substituição transacional, não é possível incorporar ${novasSemVinculo.length} nova(s) entrega(s) à rota existente.`,
         );
       }
 
-      // Reotimiza a própria rota ativa in-place: se o solver retornar 422, o backend aborta
-      // antes de modificar paradas ou entregas.
-      const reotimizada = await http<BackendRotaWithParadasResponseDTO>(
-        `/rotas/${rotaAtiva.id}/otimizar`,
-        {
-          method: "POST",
-          body: JSON.stringify(OPTIMIZE_PAYLOAD),
-        },
-      );
+      // Issue #40: se a rota ativa ficou vazia (todas as paradas anteriores foram canceladas),
+      // vincula as novas entregas diretamente nela sem duplicar rotas e faz rollback se falhar.
+      const anexadas: BackendEntregaResponseDTO[] = [];
+      if (novasSemVinculo.length > 0 && rotaVazia) {
+        try {
+          for (const entrega of novasSemVinculo) {
+            await http<BackendEntregaResponseDTO>(`/entregas/${entrega.id}`, {
+              method: "PUT",
+              body: JSON.stringify({
+                rota_id: rotaAtiva.id,
+                status: "ATRIBUIDA",
+              }),
+            });
+            anexadas.push(entrega);
+          }
+        } catch (err) {
+          for (const entrega of anexadas) {
+            await http<BackendEntregaResponseDTO>(`/entregas/${entrega.id}`, {
+              method: "PUT",
+              body: JSON.stringify({
+                rota_id: entrega.rota_id,
+                status: entrega.status,
+              }),
+            }).catch(() => {});
+          }
+          throw err;
+        }
+      }
+
+      // Reotimiza a própria rota ativa in-place: se o solver falhar e novas entregas
+      // tiverem sido anexadas agora, desfaz o vínculo delas antes de propagar o erro.
+      let reotimizada: BackendRotaWithParadasResponseDTO;
+      try {
+        reotimizada = await http<BackendRotaWithParadasResponseDTO>(
+          `/rotas/${rotaAtiva.id}/otimizar`,
+          {
+            method: "POST",
+            body: JSON.stringify(OPTIMIZE_PAYLOAD),
+          },
+        );
+      } catch (err) {
+        for (const entrega of anexadas) {
+          await http<BackendEntregaResponseDTO>(`/entregas/${entrega.id}`, {
+            method: "PUT",
+            body: JSON.stringify({
+              rota_id: entrega.rota_id,
+              status: entrega.status,
+            }),
+          }).catch(() => {});
+        }
+        throw err;
+      }
+
       return toRoutePlanFromBackend(reotimizada, deposito, veiculo);
     }
 
