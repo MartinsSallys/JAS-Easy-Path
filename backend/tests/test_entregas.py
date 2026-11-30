@@ -345,3 +345,104 @@ async def test_atualizar_status_registra_status_anterior(
 
     assert update.status_code == HTTP_OK
     assert update.json()["status_anterior"] == "PENDENTE"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "alteracao",
+    [
+        {"endereco": "Rua Nova, 999"},
+        {"latitude": -22.9068, "longitude": -43.1729},
+        {"janela_inicio": "08:00", "janela_fim": "10:00"},
+        {"janela_inicio": None, "janela_fim": None},
+        {"demanda": 9},
+        {"pedido_id": "P999"},
+    ],
+    ids=[
+        "endereco",
+        "coordenadas",
+        "janela",
+        "limpar_janela",
+        "demanda",
+        "pedido_id",
+    ],
+)
+async def test_update_entrega_vinculada_rejeita_campos_cadastrais(
+    client: AsyncClient, alteracao: dict
+) -> None:
+    """Issue #30: entrega de rota otimizada rejeita alteração cadastral sem
+    modificar o registro persistido."""
+    entrega = await _create_entrega(
+        client, janela_inicio="09:00", janela_fim="12:00"
+    )
+    rota_id = await _vincular_entrega_a_rota(client, entrega["id"])
+    otimizar = await client.post(
+        f"{API}/rotas/{rota_id}/otimizar",
+        json={"time_limit_seconds": OPTIMIZE_TIME_LIMIT},
+    )
+    assert otimizar.status_code == HTTP_OK
+    antes = (await client.get(f"{API}/entregas/{entrega['id']}")).json()
+
+    response = await client.put(
+        f"{API}/entregas/{entrega['id']}", json=alteracao
+    )
+
+    assert response.status_code == HTTP_CONFLICT
+    depois = (await client.get(f"{API}/entregas/{entrega['id']}")).json()
+    assert depois == antes
+
+
+@pytest.mark.asyncio
+async def test_update_status_operacional_entrega_vinculada(
+    client: AsyncClient,
+) -> None:
+    """Status e observações seguem editáveis na entrega vinculada: é o fluxo
+    que conclui a entrega ou registra a falha."""
+    entrega = await _create_entrega(client)
+    await _vincular_entrega_a_rota(client, entrega["id"])
+
+    response = await client.put(
+        f"{API}/entregas/{entrega['id']}",
+        json={"status": "FALHA", "observacoes": "Cliente ausente"},
+    )
+
+    assert response.status_code == HTTP_OK
+    assert response.json()["status"] == "FALHA"
+    assert response.json()["status_anterior"] == "ATRIBUIDA"
+    assert response.json()["observacoes"] == "Cliente ausente"
+
+
+@pytest.mark.asyncio
+async def test_update_com_valores_identicos_nao_bloqueia(
+    client: AsyncClient,
+) -> None:
+    """Reenviar o valor atual não é alteração cadastral: o PUT não pode ser
+    bloqueado por um campo que chega com o mesmo conteúdo persistido."""
+    entrega = await _create_entrega(client)
+    await _vincular_entrega_a_rota(client, entrega["id"])
+
+    response = await client.put(
+        f"{API}/entregas/{entrega['id']}",
+        json={"endereco": entrega["endereco"], "status": "EM_ROTA"},
+    )
+
+    assert response.status_code == HTTP_OK
+    assert response.json()["status"] == "EM_ROTA"
+
+
+@pytest.mark.asyncio
+async def test_update_entrega_pendente_sem_rota_permite_edicao(
+    client: AsyncClient,
+) -> None:
+    """Entrega sem vínculo continua editável normalmente."""
+    entrega = await _create_entrega(client)
+    nova_demanda = 9
+
+    response = await client.put(
+        f"{API}/entregas/{entrega['id']}",
+        json={"endereco": "Rua Nova, 500", "demanda": nova_demanda},
+    )
+
+    assert response.status_code == HTTP_OK
+    assert response.json()["endereco"] == "Rua Nova, 500"
+    assert response.json()["demanda"] == nova_demanda
