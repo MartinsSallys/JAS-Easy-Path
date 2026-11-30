@@ -25,8 +25,8 @@ O repositório ainda está em evolução e a proposta inicial é apoiar a organi
 Crie seu fork e clone localmente:
 
 ```bash
-git clone https://github.com/seu-usuario/rota-certa.git
-cd rota-certa
+git clone https://github.com/MartinsSallys/JAS-Easy-Path.git
+cd JAS-Easy-Path
 ```
 
 ### 2. Crie uma branch
