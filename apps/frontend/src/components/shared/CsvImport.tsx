@@ -1,7 +1,7 @@
 import { useState, type ChangeEvent } from "react";
 import { Download, FileSpreadsheet } from "lucide-react";
 import type { NewDelivery } from "@/types/domain";
-import { CSV_TEMPLATE, parseDeliveriesCsv, type CsvParseResult } from "@/utils/csv";
+import { parseDeliveriesCsv, type CsvParseResult } from "@/utils/csv";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 
@@ -34,7 +34,6 @@ const confirm = async () => {
       // Erro exibido no banner global do store; pré-visualização permanece aberta
     }
   };
-  const templateHref = `data:text/csv;charset=utf-8,${encodeURIComponent(CSV_TEMPLATE)}`;
 
   return (
     <div className="space-y-4">
@@ -45,24 +44,14 @@ const confirm = async () => {
             Colunas obrigatórias: <strong>cliente</strong> e <strong>endereco</strong>. Janelas vazias herdam o expediente.
           </p>
         </div>
-        <div className="flex gap-2">
-          <a
-            href={templateHref}
-            download="modelo-entregas-jas.csv"
-            className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-          >
-            <Download className="h-4 w-4" />
-            Baixar modelo CSV
-          </a>
-          <a
-            href="/pedidos-teresina.csv"
-            download="pedidos-teresina.csv"
-            className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-          >
-            <Download className="h-4 w-4" />
-            CSV de demonstração
-          </a>
-        </div>
+        <a
+          href="/pedidos-teresina.csv"
+          download="pedidos-teresina.csv"
+          className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+        >
+          <Download className="h-4 w-4" />
+          Baixar modelo CSV
+        </a>
       </div>
 
       <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 p-6 text-center hover:border-blue-500 hover:bg-blue-50/40">
