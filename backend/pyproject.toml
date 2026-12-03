@@ -58,3 +58,6 @@ strict_optional = true
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+markers = [
+    "real_auth: exercita o fluxo real de autenticação (sem override de usuário)",
+]

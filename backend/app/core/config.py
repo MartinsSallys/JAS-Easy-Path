@@ -38,6 +38,17 @@ class Settings(BaseSettings):
     ortools_time_limit_seconds: int = 30
     ortools_first_solution_strategy: str = "PATH_CHEAPEST_ARC"
 
+    # Auth — login por código temporário enviado por e-mail.
+    auth_codigo_ttl_minutos: int = 10
+    auth_sessao_ttl_horas: int = 24
+    auth_max_tentativas_codigo: int = 5
+
+    # Resend — envio do código. Sem RESEND_API_KEY a API roda em modo dev:
+    # o código é registrado no log em vez de enviado por e-mail.
+    resend_api_key: str = ""
+    resend_base_url: str = "https://api.resend.com"
+    email_from: str = "JAS Easy Path <onboarding@resend.dev>"
+
     # CORS — aceita URL única, lista separada por vírgula ou array JSON.
     cors_origins: Annotated[list[str], NoDecode] = [
         "http://localhost:5173",

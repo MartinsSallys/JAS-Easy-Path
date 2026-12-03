@@ -16,5 +16,9 @@ services:
         sync: false # URL exata do frontend, ex.: https://jas-easy-path.pages.dev
       - key: ORS_API_KEY
         sync: false # opcional — sem ela a matriz usa Haversine
+      - key: RESEND_API_KEY
+        sync: false # https://resend.com — sem ela o código de login sai no log
+      - key: EMAIL_FROM
+        sync: false # ex.: JAS Easy Path <login@seudominio.com> (domínio verificado)
       - key: AUTO_CREATE_TABLES
         value: "false" # esquema gerido pelo Alembic (ver README → Deploy)
